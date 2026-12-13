@@ -138,6 +138,21 @@ M.cameraTakes = function ()
     return cam ~= nil and cam.padTakes ~= nil and cam.padTakes() == true;
 end
 
+-- "Use the game's targeting" (settings ui.game_target; set by XIHQ): in the field the D-pad's left / right, with no
+-- shoulder button held, go to the game (its own targeting), not to XIHQ's controls.
+M.gameTargets = function () return false; end
+
+local function shoulder(b) return b and (b.l1 or b.r1 or b.l2 or b.r2) and true or false; end
+
+---Whether the game gets the D-pad's left / right now (the field, the game's targeting on, no shoulder held, HUD
+---focus off).
+function M.passesLR()
+    if M.context ~= 'field' or not M.on or M.capturing then return false; end
+    if M.hudfocus and M.hudfocus.on then return false; end
+    local ok, on = pcall(M.gameTargets);
+    return ok and on == true and not shoulder(L.b);
+end
+
 ---Which buttons the game doesn't see now (a set), whether the sticks are kept from it too, and the right stick
 ---alone (the pad's cursor, or XIHQ's camera, has it).
 function M.hidden()
@@ -153,6 +168,7 @@ function M.hidden()
         return {}, false, false;
     end
     if c == 'field' then
+        if M.passesLR() then all.left, all.right = nil, nil; end
         local okC, cam = pcall(M.cameraTakes);
         -- the right stick: the cursor's or XIHQ's camera's (all of it); LB held: its up / down (the zoom), its
         -- left / right still the game's camera's turn ('y')
@@ -223,6 +239,13 @@ function M.dinput_button(e)
         take = sticks or (right == 'y' and what == 'ry') or (right == true and (what == 'rx' or what == 'ry'));
     elseif what == 'pov' then
         take = hide.up == true;
+        if take and not hide.left then
+            -- the game's targeting: only its left / right reach the game (up / down stay XIHQ's)
+            local lr = input.povLR(value);
+            if pcall(function () e.state = lr; end) or pcall(function () e.state = 0xFFFFFFFF; end) then
+                take = false;
+            end
+        end
     else
         take = hide[what] == true;
     end
@@ -248,7 +271,10 @@ function M.dinput_state(e)
     if not M.on then return; end
     if L.xi and M.sys.now() - L.xi.t < M.DI_AFTER_XI then return; end
     local hide = M.hidden();
-    if hide.up then pcall(function () e.pov = -1; end); end
+    if hide.up then
+        if hide.left then pcall(function () e.pov = -1; end);
+        else pcall(function () e.pov = input.povLR(e.pov); end); end   -- (the game's targeting: its left / right)
+    end
 end
 
 -- ---------------------------------------------------------------- the frame
@@ -328,6 +354,10 @@ local function fieldPress(n, b, pressed)
     if n == 'l1' or n == 'r1' then
         L.used[n] = nil;   -- a tap, or a modifier: known when it's let go
         return nil;
+    end
+    if (n == 'left' or n == 'right') and not shoulder(b) then
+        local okG, game = pcall(M.gameTargets);
+        if okG and game == true then return nil; end   -- the game's own targeting has them
     end
     return binds.find(n);
 end

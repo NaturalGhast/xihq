@@ -1118,6 +1118,31 @@ function M.resolve(slot)
     return out;
 end
 
+-- What slots on screen show, resolved: kept a moment (slot table -> { at, kind, id, name, text, out }). Every slot
+-- of every bar is drawn each frame, and resolving reads the game's resources (a spell's description, the levels
+-- its jobs learn it at; a macro's lines and rules): 1.4 ms a frame across three bars. Using one resolves anew.
+M.SHOWN_KEEP = 0.5;   -- seconds
+M.clock = os.clock;
+local shownCache = setmetatable({}, { __mode = 'k' });
+
+---game.resolve for drawing a slot: the same, kept M.SHOWN_KEEP seconds while the slot holds the same thing.
+---(Don't change what it returns: it's shared until then.)
+function M.resolveShown(slot)
+    if type(slot) ~= 'table' or not slot.kind then return nil; end
+    local now = M.clock();
+    local c = shownCache[slot];
+    if c and now - c.at < M.SHOWN_KEEP and c.kind == slot.kind and c.id == slot.id and c.name == slot.name
+        and c.text == slot.text then
+        return c.out;
+    end
+    local out = M.resolve(slot);
+    shownCache[slot] = { at = now, kind = slot.kind, id = slot.id, name = slot.name, text = slot.text, out = out };
+    return out;
+end
+
+---Slots shown are resolved again at once (a macro, gear set or job changed).
+function M.forgetShown() shownCache = setmetatable({}, { __mode = 'k' }); end
+
 ---How many of an item you carry (in bags you can use items from; gear: the bags you wear from).
 function M.itemCount(id)
     local inv = mm():GetInventory();

@@ -1550,7 +1550,8 @@ drawMarks = function (scene)
         if not e then return; end
         local okL, locked = pcall(M.sys.locked, idx);
         local opts = { kind = M.kind(e.spawn, isSub), alpha = isSub and a * 0.85 or a, arrow = M.arrowOn(),
-            ring = M.ringOn() and not (idx == me and M.selfOn()), locked = not isSub and okL and locked == true,
+            -- (never under you as your own target: "Ring under yourself" alone draws that one)
+            ring = M.ringOn() and idx ~= me, locked = not isSub and okL and locked == true,
             idx = idx, scene = scene };
         -- (in the game's scene its depth hides them: nobody near is looked for, but for a thing's, over the screen)
         if (opts.ring or opts.arrow) and not (scene and not M.object(e)) then opts.others = near(); end

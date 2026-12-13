@@ -13,6 +13,19 @@
 *     and a second within OOM_AGAIN seconds stops XIHQ the same way;
 *   - once a second, the game process's free address space (the game is 32-bit): a new low each 64 MB is logged;
 *   - /xihq mem: the size now, the most seen, and the parts that grew it most.
+*
+* The game's address space, budgeted (2026-12-12). On retail the whole game crashed zoning into Adoulin from a Home
+* Point: pol.exe is not large-address-aware, so the game has 2 GB in all, and with HD texture packs it sat at 1.89 GB
+* before XIHQ made anything. XIHQ's managed textures (each keeps a copy in the game's memory), a zone map's
+* buffers and the balloon depth's 64 MB target took it to 70 MB free; the next zone's own loading had no room.
+* So nothing of XIHQ's big may go there unasked:
+*   - M.room(kb, what): whether a load of kb may be made now. Not while zoning or just after (the game is loading
+*     its zone), not when it would leave the game under RESERVE free (FLOOR for small ones), not when no free
+*     block is big enough. Refused: the caller goes without for now (no map, a plain look) and asks again later;
+*     why is logged, and said in chat once a load.
+*   - M.level(): 'ok', 'tight' (under TIGHT free: big pictures made at half size, idle ones let go) or 'low'.
+*   - M.shedders: each frees what isn't shown (lib/maps, modules/ui/gfx). Called when a zone change starts, and
+*     every few seconds while tight or low.
 --]]
 
 local M = {
@@ -42,15 +55,43 @@ M.sys = {
 typedef struct { uint32_t dwLength; uint32_t dwMemoryLoad; uint64_t ullTotalPhys; uint64_t ullAvailPhys;
   uint64_t ullTotalPageFile; uint64_t ullAvailPageFile; uint64_t ullTotalVirtual; uint64_t ullAvailVirtual;
   uint64_t ullAvailExtendedVirtual; } xihq_mw_status;
-int xihq_mw_GlobalMemoryStatusEx(xihq_mw_status* s) __asm__("GlobalMemoryStatusEx");
+int __stdcall xihq_mw_GlobalMemoryStatusEx(xihq_mw_status* s) __asm__("GlobalMemoryStatusEx");
 ]]);
         local s = ffi.new('xihq_mw_status');
         s.dwLength = ffi.sizeof(s);
         if ffi.C.xihq_mw_GlobalMemoryStatusEx(s) == 0 then return nil; end
         local total, free = tonumber(s.ullTotalVirtual) / 1024, tonumber(s.ullAvailVirtual) / 1024;
-        return total - free, free;
+        return total - free, free, total;
     end,
+    -- the largest free block of the game's address space, KB (a texture needs one piece), or nil
+    largest = function ()
+        local ffi = require('ffi');
+        pcall(ffi.cdef, [[
+typedef struct { void* BaseAddress; void* AllocationBase; uint32_t AllocationProtect; size_t RegionSize;
+  uint32_t State; uint32_t Protect; uint32_t Type; } xihq_mw_mbi;
+size_t __stdcall xihq_mw_VirtualQuery(const void* p, xihq_mw_mbi* b, size_t n) __asm__("VirtualQuery");
+]]);
+        local b = ffi.new('xihq_mw_mbi');
+        local n, at, best, LIMIT = ffi.sizeof(b), 0x10000, 0, 2 ^ 32;
+        for _ = 1, 200000 do
+            if at >= LIMIT or ffi.C.xihq_mw_VirtualQuery(ffi.cast('const void*', at), b, n) == 0 then break; end
+            local size = tonumber(b.RegionSize);
+            if b.State == 0x10000 and size > best then best = size; end   -- MEM_FREE
+            if size <= 0 then break; end
+            at = tonumber(ffi.cast('uintptr_t', b.BaseAddress)) + size;
+        end
+        return best / 1024;
+    end,
+    zoning = function () return false; end,   -- set by XIHQ: between zones (modules/ui/zoning)
+    -- (Windows' calls are __stdcall on the game's 32-bit x86: declared so, and the two readings kept out of
+    -- LuaJIT's compiled traces, where a convention wrong would corrupt the stack instead of failing)
+    say    = function (text) end,             -- set by XIHQ: a chat line
 };
+
+do
+    local okJ, jit = pcall(require, 'jit');
+    if okJ and jit and jit.off then pcall(jit.off, M.sys.space); pcall(jit.off, M.sys.largest); end
+end
 
 local function mb(kb) return (tonumber(kb) or 0) / 1024; end
 
@@ -92,8 +133,14 @@ M.spaceTold = nil;
 local function lookSpace(now)
     if M.spaceAt and now - M.spaceAt < M.SPACE_EVERY then return; end
     M.spaceAt = now;
-    local ok, used, free = pcall(M.sys.space);
+    local ok, used, free, total = pcall(M.sys.space);
     if not ok or type(free) ~= 'number' then return; end
+    M.spaceFree, M.spaceTotal = free, total;
+    if not M.limitTold and type(total) == 'number' then
+        M.limitTold = true;
+        pcall(M.sys.log, 'memory: the game process has %.0f MB of address space in all%s', mb(total),
+            total <= 2100 * 1024 and ' (not large-address-aware: 2 GB)' or '');
+    end
     if not M.spaceLow or free < M.spaceLow then M.spaceLow = free; end
     if not M.spaceTold or free <= M.spaceTold - M.SPACE_STEP then
         M.spaceTold = free;
@@ -102,10 +149,146 @@ local function lookSpace(now)
     end
 end
 
+-- ---------------------------------------------------------------- the game's address space, budgeted
+
+M.RESERVE = 128 * 1024;      -- KB free the game keeps: a big load that would leave less waits
+M.FLOOR = 64 * 1024;         -- KB free under which nothing more is made, small or big
+M.TIGHT = 384 * 1024;        -- KB free under which big pictures are made at half size and idle ones let go
+M.BIG = 1024;                -- KB: a load this size or more is a big one
+M.ZONE_SETTLE = 3;           -- seconds after a zone change before big loads again
+M.LARGEST_EVERY = 1;         -- seconds the largest free block read is kept
+M.SHED_LOW, M.SHED_TIGHT = 2, 10;   -- seconds between sheds while low, while tight
+M.TELL_AGAIN = 30;           -- seconds before the same refusal is logged again
+M.shedders = {};             -- name -> function (why): lets go of what isn't shown ('zone', 'low', 'tight');
+                             -- returns how many it let go
+M.holders = {};              -- name -> function (): KB of pictures it holds now (/xihq mem)
+
+---The game's free address space now (KB) and in all, or nil when it can't be read (then nothing is refused).
+function M.free()
+    local ok, _, free, total = pcall(M.sys.space);
+    if not ok or type(free) ~= 'number' then return nil; end
+    return free, total;
+end
+
+---The largest free block (KB), read at most once a LARGEST_EVERY; nil when it can't be read.
+function M.largest()
+    local now = M.sys.now();
+    if M.largestKb and M.largestAt and now - M.largestAt < M.LARGEST_EVERY then return M.largestKb; end
+    local ok, kb = pcall(M.sys.largest);
+    M.largestAt, M.largestKb = now, (ok and type(kb) == 'number') and kb or nil;
+    return M.largestKb;
+end
+
+---'ok', 'tight' or 'low', from the free address space read at the last frame (or now).
+function M.level(free)
+    free = free or M.spaceFree or M.free();
+    if type(free) ~= 'number' then return 'ok'; end
+    if free < M.RESERVE then return 'low'; end
+    if free < M.TIGHT then return 'tight'; end
+    return 'ok';
+end
+
+---Whether between zones or just after (the game loading its zone).
+function M.zoningNow()
+    local ok, z = pcall(M.sys.zoning);
+    if ok and z then return true; end
+    return M.settleUntil ~= nil and M.sys.now() < M.settleUntil;
+end
+
+local function refuse(what, why, free)
+    M.refused = (M.refused or 0) + 1;
+    M.told = M.told or {};
+    local key = tostring(what) .. '|' .. why;
+    local now = M.sys.now();
+    if not M.told[key] or now - M.told[key] >= M.TELL_AGAIN then
+        M.told[key] = now;
+        pcall(M.sys.log, 'memory: %s not made now (%s; the game process %s)', tostring(what), why,
+            free and ('%.0f MB free'):format(mb(free)) or 'free space unknown');
+    end
+    if why ~= 'zoning' and not M.said then
+        M.said = true;
+        pcall(M.sys.say, 'The game is low on memory: some pictures are left out for now.');
+    end
+    return false, why;
+end
+
+---Whether a load of kb KB (what: for the log) may be made now. true, or false and why: 'zoning' (ask again
+---after the zone change), 'low' (it would leave the game under RESERVE free, FLOOR for a small one),
+---'fragmented' (no free block big enough), 'full' (XIHQ stopped for memory).
+function M.room(kb, what)
+    kb = tonumber(kb) or 0;
+    if M.full then return refuse(what, 'full'); end
+    local big = kb >= M.BIG;
+    if big and M.zoningNow() then return refuse(what, 'zoning'); end
+    local free = M.free();
+    if not free then return true; end   -- can't tell: as before
+    if free - kb < (big and M.RESERVE or M.FLOOR) then return refuse(what, 'low', free); end
+    if big and free < M.TIGHT then
+        local largest = M.largest();
+        if largest and largest < kb * 2 then return refuse(what, 'fragmented', free); end
+        M.largestAt = nil;   -- read again for the next one
+    end
+    return true;
+end
+
+-- A load refused is asked for again later: RETRY_FIRST seconds, twice as long each time it is refused again (at
+-- most RETRY_MOST), sooner once the game has RISE more free than when it was refused. Between zones: in a second.
+M.RETRY_FIRST, M.RETRY_MOST, M.RISE = 5, 60, 16 * 1024;
+
+---When a load refused (why) is asked for again: a wait { n, at, free } after prev (the last one, or nil).
+function M.later(prev, now, why)
+    if why == 'zoning' then return { n = prev and prev.n or 0, at = now + 1, free = prev and prev.free }; end
+    local n = (prev and prev.n or 0) + 1;
+    return { n = n, at = now + math.min(M.RETRY_MOST, M.RETRY_FIRST * 2 ^ (n - 1)), free = M.free() };
+end
+
+---Whether a wait from M.later still holds at now (not yet its time, and free space hasn't risen since).
+function M.waiting(w, now)
+    if not w or now >= w.at then return false; end
+    local f = M.spaceFree;
+    if w.free and f and f >= w.free + M.RISE then return false; end
+    return true;
+end
+
+---Every shedder told to let go of what isn't shown (why: 'zone', 'low' or 'tight'). Returns how many went.
+function M.shed(why)
+    M.shedAt = M.sys.now();
+    local n = 0;
+    for _, fn in pairs(M.shedders) do
+        local ok, k = pcall(fn, why);
+        if ok and type(k) == 'number' then n = n + k; end
+    end
+    return n;
+end
+
+-- each frame: a zone change starting sheds; while tight or low, a shed every few seconds
+local function budget(now)
+    local okZ, z = pcall(M.sys.zoning);
+    z = okZ and z == true;
+    if z and not M.wasZoning then
+        M.settleUntil = nil;
+        if M.shed('zone') > 0 then M.collectAt = now + 4; end   -- once what was let go may be freed
+    elseif not z and M.wasZoning then
+        M.settleUntil = now + M.ZONE_SETTLE;
+    end
+    M.wasZoning = z;
+    local lv = M.level();
+    local every = lv == 'low' and M.SHED_LOW or lv == 'tight' and M.SHED_TIGHT or nil;
+    if every and not z and (not M.shedAt or now - M.shedAt >= every) then
+        if M.shed(lv) > 0 and lv == 'low' then M.collectAt = now + 4; end
+    end
+    if M.collectAt and now >= M.collectAt then
+        M.collectAt = nil;
+        pcall(M.sys.collect);
+    end
+end
+
 ---d3d_present starting: nil, or 'full' when XIHQ must stop now (past HARD after a full collection).
 function M.frame()
     if M.full then return 'full'; end
-    pcall(lookSpace, M.sys.now());
+    M.frameAt = M.sys.now();   -- (modules/ui/gfx: when each picture was last drawn)
+    pcall(lookSpace, M.frameAt);
+    pcall(budget, M.frameAt);
     local kb = M.count();
     if not kb then return nil; end
     if kb > M.peak then M.peak = kb; end
@@ -154,11 +337,27 @@ end
 function M.report()
     local out = {};
     out[#out + 1] = ('XI:HQ Lua memory: %.0f MB now, %.0f MB at most this load.'):format(mb(M.count()), mb(M.peak));
-    local okS, used, free = pcall(M.sys.space);
+    local okS, used, free, total = pcall(M.sys.space);
     if okS and type(free) == 'number' then
         out[#out + 1] = ('Game process: %.0f MB of address space in use, %.0f MB free (%.0f MB the least seen).'):format(
             mb(used), mb(free), mb(math.min(free, M.spaceLow or free)));
+        local okL, largest = pcall(M.largest);   -- (read at most once a second)
+        out[#out + 1] = ('  %s in all; largest free block %s; %s.'):format(
+            type(total) == 'number' and ('%.0f MB'):format(mb(total)) or '?',
+            okL and type(largest) == 'number' and ('%.0f MB'):format(mb(largest)) or '?',
+            ({ ok = 'room to spare', tight = 'tight: big pictures at half size',
+               low = 'low: big pictures left out' })[M.level(free)]);
     end
+    local held = {};
+    for name, fn in pairs(M.holders or {}) do
+        local ok, kb = pcall(fn);
+        if ok and type(kb) == 'number' then held[#held + 1] = ('%s %.1f MB'):format(name, mb(kb)); end
+    end
+    if #held > 0 then
+        table.sort(held);
+        out[#out + 1] = '  XI:HQ pictures: ' .. table.concat(held, ', ') .. '.';
+    end
+    if (M.refused or 0) > 0 then out[#out + 1] = ('  Loads held back for memory: %d.'):format(M.refused); end
     local list = {};
     for where, p in pairs(M.parts) do list[#list + 1] = { where = where, kb = p.kb, n = p.n }; end
     table.sort(list, function (a, b) return a.kb > b.kb; end);
@@ -173,6 +372,8 @@ end
 function M.clear()
     M.peak, M.logged, M.parts, M.nParts, M.lastCollect, M.full = 0, 0, {}, 0, nil, false;
     M.spaceLow, M.spaceTold, M.spaceAt, M.oomAt = nil, nil, nil, nil;
+    M.spaceFree, M.spaceTotal, M.limitTold, M.largestAt, M.largestKb = nil, nil, nil, nil, nil;
+    M.settleUntil, M.wasZoning, M.shedAt, M.collectAt, M.refused, M.told, M.said = nil, nil, nil, nil, nil, nil, nil;
 end
 
 return M;

@@ -163,6 +163,14 @@ function M.povDirs(v)
     return d;
 end
 
+---A hat angle with only its left / right kept (up / down taken out): 27000, 9000, or -1 (centred).
+function M.povLR(v)
+    local d = M.povDirs(v);
+    if d.left then return 27000; end
+    if d.right then return 9000; end
+    return -1;
+end
+
 ---An axis's value as -1..1, its range learned from what has been seen (r: { lo, hi } kept per axis): 0..65535,
 ---0..255, or signed (-32768..32767, -128..127).
 function M.axisValue(r, v)

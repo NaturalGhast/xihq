@@ -8,7 +8,7 @@
 
 addon.name    = 'xihq';
 addon.author  = 'NaturalGhast';
-addon.version = '0.9.5.4';
+addon.version = '0.9.5.5';
 addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
 addon.link    = 'https://github.com/NaturalGhast/xihq';
 
@@ -47,6 +47,19 @@ failsafe.markOf = function () return beat.frameMark; end
 local memwatch = require('lib.memwatch');
 memwatch.sys.log = function (fmt, ...) require('lib.safemode').log(fmt, ...); end
 failsafe.mem = memwatch;
+-- /xihq perf: each part's milliseconds a frame (lib/perf), timed in failsafe's pcall while it runs
+local perf = require('lib.perf');
+perf.where = failsafe.where;
+perf.sys.log = function (line) require('lib.debug').always('%s', line); end
+failsafe.perf = perf;
+-- the game's address space budgeted (lib/memwatch M.room): no big loads between zones
+memwatch.sys.zoning = function ()
+    local z = package.loaded['modules.ui.zoning'];
+    return z ~= nil and z.zoning() == true;
+end
+memwatch.sys.say = function (text)
+    print(require('chat').header('XIHQ'):append(require('chat').message(text)));
+end
 do
     local reg = ashita.events.register;
     ashita.events.register = function (ev, name, fn) return reg(ev, name, failsafe.guard(ev, fn)); end
@@ -134,7 +147,10 @@ local defaults = T{
         base_step      = 0,     -- 0: grows with the screen; 100/150/200/300: as XIV's UI scale (100% = 1080p)
         hud_layout     = 1,     -- the HUD layout in use (1-4)
         hud_layouts    = T{},   -- saved HUD layouts: [n] = { [element] = { x, y, size, open } }
-        tab_target     = true,  -- Tab cycles targets, nearest first, by the filters below
+        tab_target     = true,  -- (before 0.9.5.4: off was the game's Tab; now game_target: targeting.migrate)
+        game_target    = false, -- the game's own targeting on Tab and the D-pad's left / right
+        tab_self       = false, -- Tab with nothing targeted starts on yourself (else the nearest)
+        pad_self       = false, -- the D-pad's left / right the same
         -- Tab's filters (modules/targeting KINDS): a for Tab (monsters), b for Tab with the modifier (everything)
         tab_a_mob = true,  tab_a_npc = false, tab_a_object = false, tab_a_player = false, tab_a_party = false, tab_a_pet = false,
         tab_b_mob = true,  tab_b_npc = true,  tab_b_object = true,  tab_b_player = true,  tab_b_party = true,  tab_b_pet = true,
@@ -148,6 +164,8 @@ local defaults = T{
         menu_offered   = T{},   -- menus offered for a report: [name] = true (each offered once)
         click_target   = true,  -- a click on someone targets them at once
         click_self     = false, -- a click in the world can land on your own character (else on who's behind you)
+        rclick_self    = false, -- a right-click on yourself opens your menu (left clicks as click_self says)
+        rclick_favs    = T{},   -- right-click Magic / Abilities / Items favorites: [kind_id] = true (first, starred)
         rclick_mode    = 'interact', -- a right-click on something: 'interact' (acts) or 'menu' (XIHQ's menu); Shift: the other
         rclick_asked   = false, -- the first load's question about it was answered (modules/ui/rclickask): once a character
         ashita_binds   = T{},   -- Ashita binds on XIHQ's keys answered (modules/ui/bindask): [key|bind] = 'always' | 'keep'
@@ -223,6 +241,7 @@ end
 local xui = { settings = settings.load(defaults) };
 pcall(rename.renameKeys, xui.settings);
 pcall(require('modules.ui.confirmask').migrate, xui.settings);   -- (saved with the rest at load)
+pcall(require('modules.targeting.init').migrate, xui.settings);   -- Tab cycles targets off: the game's targeting
 
 local function save() settings.save(); end
 local classicNotice;   -- says so when XIHQ comes up off (classic mode); set below, after say
@@ -231,6 +250,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
     if s ~= nil then
         pcall(rename.renameKeys, s);   -- names inside the settings from before 0.9.0 (lib/rename)
         pcall(require('modules.ui.confirmask').migrate, s);   -- a Confirm key picked before 0.9.3: on
+        pcall(require('modules.targeting.init').migrate, s);  -- Tab cycles targets off: the game's targeting
         xui.settings = s;
         pcall(gate.settingsChanged, s);   -- (its modes: before the camera and keys take theirs)
         chatmod.settingsChanged(s.chat);
@@ -511,6 +531,9 @@ ashita.events.register('load', 'xihq_load', function ()
     targeting.selfClick = function () return rawget(xui.settings.ui, 'click_self') == true; end
     targeting.filter = function (which) return targeting.filterFrom(xui.settings.ui, which); end
     targeting.fallback = function () return rawget(xui.settings.ui, 'tab_fallback') ~= false; end
+    targeting.selfFirst = function (from)
+        return rawget(xui.settings.ui, from == 'pad' and 'pad_self' or 'tab_self') == true;
+    end
     camera.onClick = targeting.onClick;
     -- no command menu for it; but a game menu up that's drawn (one XIHQ left to the game) gets the click
     camera.keepClick = function ()
@@ -526,6 +549,7 @@ ashita.events.register('load', 'xihq_load', function ()
     local interact = require('modules.ui.interact');
     camera.onRightClick = interact.onRightClick;
     interact.mode = function () return require('modules.ui.rclickask').mode(xui.settings.ui); end   -- Interact / Menu
+    interact.rightSelf = function () return rawget(xui.settings.ui, 'rclick_self') == true; end   -- right-click self
     -- Enter: with XIHQ on never the target's (talk, attack, a door, the command menu): chat's, or a menu's
     keys.enterTarget = function ()
         return cmdmenu.enterTaken(xui.settings.ui.enabled == true, gamestate.menu, gamestate.event);
@@ -609,6 +633,9 @@ ashita.events.register('load', 'xihq_load', function ()
     local rclickask = require('modules.ui.rclickask');
     rclickask.settings = function () return xui.settings.ui; end
     rclickask.save = save;
+    local rclickacts = require('modules.ui.rclickacts');   -- right-click Magic / Abilities / Items: favorites
+    rclickacts.settings = function () return xui.settings.ui; end
+    rclickacts.save = save;
     require('modules.ui.windows.rclickask').register(require('modules.ui.wm'));
     -- Ashita binds on XIHQ's keys: asked about at load (modules/ui/bindask)
     local bindask = require('modules.ui.bindask');
@@ -635,6 +662,7 @@ local function unloadAll()
     if unloaded then return; end
     unloaded = true;
     failsafe.stop();   -- no frame, mouse or key of XIHQ's runs from here (see failsafe.guard)
+    pcall(perf.stop);  -- (the garbage collector back on)
     pcall(safemode.log, 'unload: start');
     -- the game's own menus, chat log, arrow and compass first: nothing below can leave them hidden
     pcall(require('modules.ui.windows.talk').unload);
@@ -791,6 +819,7 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
         for k = 0, 255 do p[k] = 0; end   -- typing in a window's text box: the character stays put
     end
     beat.mark('key_state: keys and camera');
+    pcall(talk.choice.keyPoll, talk.choice.now());   -- an answer's next key, put in by keys.key_state just below
     keys.key_state(e);
     beat.mark('key_state: rest');
     if e.data_raw and not typingInWindow() then   -- the Moogle's Storage list: Enter opens XIHQ's bag window
@@ -806,8 +835,9 @@ ashita.events.register('key_state', 'xihq_key_state', function (e)
         xui.enterDown = enter;
         -- the game's choice: its cursor keys, for XIHQ's list to follow
         local up, down = p[0xC8] >= 0x80, p[0xD0] >= 0x80;
-        if up and not xui.upDown then talk.choice.cursorKey(-1); pcall(require('modules.ui.windows.ko').cursorKey, -1); end
-        if down and not xui.downDown then talk.choice.cursorKey(1); pcall(require('modules.ui.windows.ko').cursorKey, 1); end
+        pcall(talk.choice.arrows, up, down, talk.choice.now());   -- (XIHQ's own taps too: a choice answered ignores them)
+        if up and not xui.upDown then pcall(require('modules.ui.windows.ko').cursorKey, -1); end
+        if down and not xui.downDown then pcall(require('modules.ui.windows.ko').cursorKey, 1); end
         xui.upDown, xui.downDown = up, down;
     end
     if e.data_raw then
@@ -1120,6 +1150,7 @@ local function presentFailed(err)
 end
 
 ashita.events.register('d3d_present', 'xihq_present', function ()
+    if perf.on then perf.frameStart(); end
     if failsafe.open() == 'tripped' then return; end
     do   -- Lua's memory nearly gone even after a full collection: XIHQ stops before LuaJIT runs out mid-frame
         local okM, full = pcall(memwatch.frame);
@@ -1130,6 +1161,7 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     end
     local ok, err = pcall(present);
     if not ok then presentFailed(err); end
+    if perf.on then perf.frameEnd(); end   -- (not tracked: it isn't a part)
 end);
 
 local function help()
@@ -1156,6 +1188,7 @@ local function help()
     say('/xihq win character|inventory|actions|system|party|target|parameters|hotbar1|hotbar2|menubar - show or hide one.');
     say('/xihq shot - a screenshot with XIHQ\'s windows, to Ashita\\screenshots.');
     say('/xihq debug - log to Ashita\\logs\\xihq-debug.log.');
+    say('/xihq perf [seconds|stop] - what XIHQ costs a frame, in milliseconds.');
     say('/xihq safe on|off - XIHQ doesn\'t run from the next load (or hold Shift as it loads).');
     say('/xihq patches on|off - changes to the game\'s code (from the next load).');
     say('/xihq update [check | rollback | auto on|off | daily on|off | beta on|off] - install the newest release.');
@@ -1371,13 +1404,25 @@ ashita.events.register('command', 'xihq_command', function (e)
             debug.log('target: info: none; the game: %s', okO and tostring(own) or '?');
             return;
         end
-        local seen = ({ clear = 'in sight', blocked = 'behind a wall or floor', unknown = 'sight unknown' })[i.sight]
+        local seen = ({ clear = 'in sight', blocked = 'behind a wall or floor', door = 'behind a closed door',
+            unknown = 'sight unknown' })[i.sight]
             or 'sight unknown';
         local msg = ('Target %d %s: %.1f yalms away, %.1f %s (you %.1f, it %.1f). Band allows %.1f; %s: %s.'):format(
             i.index, tostring(i.name or '?'), i.dist, math.abs(i.dz), i.dz > 0 and 'below' or 'above', i.myZ, i.z,
             i.allowed, seen, (i.reachable and i.sight ~= 'blocked') and 'Tab can pick it' or 'Tab skips it');
         say(msg);
         debug.log('target: info: %s', msg);
+    elseif args[2]:any('target') and args[3] and args[3]:any('game', 'tabself', 'padself') then
+        -- /xihq target game on|off: the game's own targeting on Tab and the D-pad's left / right
+        -- /xihq target tabself|padself on|off: Tab / the D-pad with nothing targeted starts on yourself
+        local u = xui.settings.ui;
+        local key = ({ game = 'game_target', tabself = 'tab_self', padself = 'pad_self' })[args[3]:lower()];
+        if args[4] then
+            u[key] = args[4]:any('on', '1', 'true');
+            if key == 'game_target' then keys.rebuild(); end   -- (Tab: the game's or XIHQ's)
+            save();
+        end
+        say(targeting.describe(u));
     elseif args[2]:any('target') and args[3] and args[3]:any('self') then
         -- /xihq target self on|off: whether a click in the world can target your own character
         local u = xui.settings.ui;
@@ -1494,6 +1539,18 @@ ashita.events.register('command', 'xihq_command', function (e)
         require('modules.ui.cursor').normalize(say);
     elseif args[2]:any('mem') then
         for _, line in ipairs(memwatch.report()) do say(line); end
+    elseif args[2]:any('perf') then
+        -- /xihq perf [seconds|stop]: each part's milliseconds a frame (lib/perf)
+        perf.sys.say = say;
+        if args[3] and args[3]:any('stop') then
+            if not perf.stop() then say('XI:HQ perf: not running.'); end
+        else
+            local word3 = args[3] and args[3]:lower();
+            local secs, why = perf.start(tonumber(args[3]) or nil,
+                (word3 == 'lines' or (args[4] and args[4]:lower() == 'lines')) and 'lines' or nil);
+            if secs then say(('XI:HQ perf: timing %d seconds%s...'):format(secs, why and (' (' .. why .. ')') or ''));
+            else say('XI:HQ perf: ' .. tostring(why) .. ' (/xihq perf stop).'); end
+        end
     elseif args[2]:any('unstick') then
         local wait = require('modules.camera.buttons').unstick();
         say(wait == 'the target' and 'Mouse buttons released. The rest follows once nothing is targeted (Esc).'

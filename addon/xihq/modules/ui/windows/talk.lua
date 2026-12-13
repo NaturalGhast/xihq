@@ -641,6 +641,7 @@ end
 ---mouse: a left click on the box goes on, and neither the game nor anything else gets it. While the box is up
 ---in an event, a click anywhere off XIHQ's other windows is the box's too: the game takes a left click as its
 ---Enter and would go on (or end the event) under a page not yet read. It goes on only when the page wants it.
+---Except with the game's own menu up under a line it doesn't wait on: a click off the box is the menu's.
 function M.mouse(e)
     local msg = e.message;
     if msg ~= 0x201 and msg ~= 0x202 and msg ~= 0x203 then return; end
@@ -657,6 +658,13 @@ function M.mouse(e)
         if not (M.enabled() and M.inEvent()) then return; end
         local okIO, io = pcall(imgui.GetIO);
         if okIO and io and io.WantCaptureMouse == true then return; end   -- another XIHQ window's click
+        -- the game draws its own menu (a choice XIHQ couldn't read) under a line it doesn't wait on: the click is
+        -- the menu's (the line shown whole); kept, the menu ignored the mouse until the box went
+        local p = M.page;
+        if M.gameAsking and not (p.waits and not p.sent) then
+            p.full = true;
+            return;
+        end
         if M.wantsClick() then M.advance(); end
     end
     M.clickTaken = true;
@@ -664,7 +672,7 @@ function M.mouse(e)
 end
 
 -- Enter while the page is still being written out shows it whole, and the game doesn't get that press (it
--- would go on at once). The press is seen three ways (buffered key, window message, key state); its
+-- would go on at once); with a choice open the press stays the game's (the choice's answer). The press is seen three ways (buffered key, window message, key state); its
 -- releases are kept from the game as well.
 M.enterHold = nil;   -- { held, dik, vk }: the press taken, and which of its releases are still to come
 
@@ -675,6 +683,12 @@ local function takeEnter()
     local p = M.page;
     if not (p and not p.full and M.enabled() and M.inEvent()) then return false; end
     p.full = true;
+    -- a choice open (a home point's menu comes while its words are still written out): Enter is the choice's,
+    -- XIHQ's own tap for a clicked answer included; kept from the game, the answer never went and the menu stuck
+    if M.choice.q then
+        debug.log('talk: Enter with a choice open: the page whole, the press the game\'s');
+        return false;
+    end
     M.enterHold = { held = true, dik = true, vk = true };
     debug.log('talk: Enter shows the page whole (kept from the game)');
     return true;

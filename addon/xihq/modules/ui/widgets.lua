@@ -24,6 +24,26 @@ local function S() return theme.s; end
 local function face(bold) return type(bold) == 'string' and bold or 'body'; end
 local function xiv() return theme.xivFonts ~= false and xivfont.ready; end
 
+-- (text is measured and drawn thousands of times a frame: no tables or functions made each time; ImGui reads
+-- a point as it's given)
+local BLACK, AT = { 0, 0, 0 }, { 0, 0 };
+local pDl, pX, pY, pSh, pC, pShadow;
+local function eachPiece(t, dx)   -- symbols and Japanese the font lacks: in the fallbacks
+    if pShadow then AT[1], AT[2] = pX + dx + 1, pY + 1; pDl:AddText(AT, pSh, t); end
+    AT[1], AT[2] = pX + dx, pY;
+    pDl:AddText(AT, pC, t);
+end
+local function eachText(text) fallback.each(text, eachPiece); end
+local function measurePlain(text)
+    local _, h = imgui.CalcTextSize(text);
+    return fallback.width(text), h;
+end
+-- the font at a size (theme.withFont's, without a function made for it): whether it was pushed
+local function pushFont(size, bold)
+    local f = bold and theme.fontBold or theme.font;
+    return pcall(imgui.PushFont, f, math.floor(size * theme.s + 0.5));
+end
+
 ---Text size at a font size (1080p px).
 function W.measure(text, size, bold)
     text = shown(text);
@@ -31,11 +51,10 @@ function W.measure(text, size, bold)
         local w, h = xivfont.measure(text, (size or 15) * S(), face(bold));
         if w then return w, h; end
     end
-    local w, h = 0, 0;
-    theme.withFont(size or 15, bold, function ()
-        w, h = imgui.CalcTextSize(text);
-        w = fallback.width(text);   -- symbols and Japanese the font lacks: in the fallbacks
-    end);
+    local pushed = pushFont(size or 15, bold);
+    local ok, w, h = pcall(measurePlain, text);
+    if pushed then imgui.PopFont(); end
+    if not ok then error(w, 0); end
     return w or 0, h or 0;
 end
 
@@ -47,19 +66,18 @@ function W.text(dl, x, y, text, col, size, bold, shadow)
         if xivfont.measure(text, px, f) then
             if shadow ~= false then
                 local o = math.max(1, math.floor(S() + 0.5));
-                xivfont.draw(dl, x + o, y + o, text, theme.u32({ 0, 0, 0 }, 0.75), px, f);
+                xivfont.draw(dl, x + o, y + o, text, theme.u32(BLACK, 0.75), px, f);
             end
             xivfont.draw(dl, x, y, text, theme.u32(col or theme.C.text), px, f);
             return;
         end
     end
-    theme.withFont(size or 15, bold, function ()
-        local sh, c = theme.u32({ 0, 0, 0 }, 0.75), theme.u32(col or theme.C.text);
-        fallback.each(text, function (t, dx)   -- symbols and Japanese the font lacks: in the fallbacks
-            if shadow ~= false then dl:AddText({ x + dx + 1, y + 1 }, sh, t); end
-            dl:AddText({ x + dx, y }, c, t);
-        end);
-    end);
+    local pushed = pushFont(size or 15, bold);
+    pDl, pX, pY, pSh, pC, pShadow = dl, x, y, theme.u32(BLACK, 0.75), theme.u32(col or theme.C.text), shadow ~= false;
+    local ok, err = pcall(eachText, text);
+    pDl = nil;
+    if pushed then imgui.PopFont(); end
+    if not ok then error(err, 0); end
 end
 
 ---Draws text so its right edge is at x.
@@ -1081,6 +1099,86 @@ end
 
 function W.closeMenu() W.menu = nil; end
 
+-- the menu whose row was just picked (W.drawMenu), for a row that opens another in its place (W.openSub)
+W.menuWas = nil;
+
+---Opens a menu in place of the one whose row was just picked (a list under a category): where that one was.
+---By the pad: its first row past Back takes it.
+function W.openSub(title, items)
+    local was = W.menuWas;
+    W.openMenu(title, items);
+    local m = W.menu;
+    if not m then return; end
+    if was then
+        local at = was.drawnAt;
+        m.x, m.y = at and at[1] or was.x, at and at[2] or was.y;
+        m.bottom = was.bottom;
+    end
+    local nav = package.loaded['modules.pad.nav'];
+    if nav and nav.focusTo and items[1] and items[1].back then
+        for i = 2, #items do
+            local it = items[i];
+            if not (it[3] or it.tool) then nav.focusTo = '##mi' .. i; break; end
+        end
+    end
+end
+
+---A menu with a Search field over its rows: build(q) gives the rows for what's typed (q lower case, '' for
+---none), called when the text changes (or W.menu.dirty), never every frame. Opened by the mouse, the field
+---takes the keyboard (Esc closes the menu, Enter picks the first row); by the pad, the rows keep it.
+function W.openFind(title, build, find)
+    find = find or { '' };
+    local q = (find[1] or ''):lower();
+    W.openSub(title, build(q));
+    local m = W.menu;
+    if not m then return; end
+    m.build, m.find, m.builtFor = build, find, q;
+    local nav = package.loaded['modules.pad.nav'];
+    m.focusFind = not (nav and nav.here and nav.focusTo);
+end
+
+---Opens a menu again (Back to it, or after a sort), where it was, scrolled as it was; a Search menu's rows
+---built again, with what was typed.
+function W.reopen(m)
+    if not m then return; end
+    if m.build then W.openFind(m.title, m.build, m.find); else W.openSub(m.title, m.items); end
+    if W.menu then
+        W.menu.top, W.menu.titleCol, W.menu.hover = m.top, m.titleCol, m.hover;
+    end
+end
+
+W.MENU_ROWS = 12;   -- a menu's rows at most; the rest scroll (wheel, pad)
+
+---The points of a five-pointed star at cx, cy (outer radius r), point up: { { x, y } x10 }, outer and inner.
+function W.starPoints(cx, cy, r)
+    local pts = {};
+    for k = 0, 9 do
+        local a = -math.pi / 2 + k * math.pi / 5;
+        local rr = (k % 2 == 0) and r or r * 0.45;
+        pts[#pts + 1] = { cx + math.cos(a) * rr, cy + math.sin(a) * rr };
+    end
+    return pts;
+end
+
+---A filled star (a favorite's mark), drawn from triangles (no glyph needed in the font).
+function W.star(dl, cx, cy, r, col)
+    local p = W.starPoints(cx, cy, r);
+    for k = 1, 10 do
+        dl:AddTriangleFilled({ cx, cy }, p[k], p[k % 10 + 1], col);
+    end
+end
+
+---The first row of a menu shown (m.top) kept so that row i (the pad's) has the rows either side in view (the
+---D-pad reaches only rows drawn). n rows, rows shown.
+function W.menuTop(top, i, n, rows)
+    top = math.max(0, math.min(top or 0, n - rows));
+    if i then
+        if i - 1 < top + 1 then top = math.max(0, i - 2); end
+        if i + 1 > top + rows then top = math.min(n - rows, i + 1 - rows); end
+    end
+    return math.max(0, top);
+end
+
 ---The window's mouse messages (before the camera and the game see them): a press outside every window
 ---closes an open menu, and that click is kept from the game. (With mouselook on, a click on the world comes
 ---back from the camera as an instant press and release, which ImGui never sees as a click; so it's done here,
@@ -1105,11 +1203,58 @@ function W.drawMenu()
     if not m then return; end
     local s = S();
     local rowH, pad = 28 * s, 8 * s;
-    local w = 160 * s;
-    for _, it in ipairs(m.items) do w = math.max(w, W.measure(it[1], 14) + (it.dot and 58 or 40) * s); end
-    if m.title then w = math.max(w, W.measure(m.title, 13, true) + 30 * s); end
+    -- a Search menu: its rows built again only when what's typed changes (or a sort: dirty)
+    if m.build then
+        local q = (m.find[1] or ''):lower();
+        if q ~= m.builtFor or m.dirty then
+            local ok, items = pcall(m.build, q);
+            if ok and type(items) == 'table' then m.items = items; end
+            if q ~= m.builtFor then m.top = 0; end
+            m.builtFor, m.dirty, m.w = q, nil, nil;
+        end
+    end
+    -- its width: measured once (a long list's names aren't measured every frame), again for a search's rows
+    -- (never narrower while open)
+    if m.w == nil or m.wScale ~= s then
+        local w = (m.build and 220 or 160) * s;
+        for _, it in ipairs(m.items) do
+            local extra = (it.dot and 58 or 40) * s;
+            if it.more then extra = extra + 16 * s; end
+            if it.note then extra = extra + W.measure(it.note, 12) + 16 * s; end
+            w = math.max(w, W.measure(it[1], 14) + extra);
+        end
+        if m.title then w = math.max(w, W.measure(m.title, 13, true) + 30 * s); end
+        -- the bar over the rows: Back on the left, a tool (Sort by) on the right
+        local pw = 0;
+        for _, it in ipairs(m.items) do
+            if it.back then pw = pw + W.measure('<  ' .. it[1], 13) + 30 * s;
+            elseif it.tool then pw = pw + W.measure(it[1], 12) + 34 * s; end
+        end
+        w = math.max(w, pw + 12 * s);
+        if m.wScale == s then w = math.max(w, m.wMin or 0); end
+        m.w, m.wMin, m.wScale = w, w, s;
+    end
+    -- Back and tools (Sort by) are pinned in a bar over the rows, not among them (they don't scroll); the rows
+    -- keep their ids by their place in m.items ('##mi' .. i). Split again only when the rows change.
+    if m.split ~= m.items then
+        local list, pins, pos = {}, {}, {};
+        for i, it in ipairs(m.items) do
+            if it.back or it.tool then pins[#pins + 1] = i; else list[#list + 1] = i; pos[i] = #list; end
+        end
+        m.split, m.list, m.pins, m.pos = m.items, list, pins, pos;
+    end
+    local list, pins = m.list, m.pins;
+    local n = #list;
+    local rows = math.min(n, W.MENU_ROWS);
+    -- a Search menu keeps its height while typed in (rows only ever added), and room for "No match."
+    if m.build then m.maxRows = math.max(m.maxRows or 1, rows); end
+    local shownRows = m.build and m.maxRows or rows;
+    local bar = n > rows and 10 * s or 0;   -- the scrollbar's room on the right
+    local w = m.w + bar;
     local titleH = m.title and 26 * s or 0;
-    local h = pad * 2 + titleH + rowH * #m.items;
+    local findH = m.build and 32 * s or 0;
+    local pinH = #pins > 0 and 28 * s or 0;
+    local h = pad * 2 + titleH + findH + pinH + rowH * shownRows;
     local io = imgui.GetIO();
     local x, y = math.min(m.x, io.DisplaySize.x - w - 4), math.min(m.y, io.DisplaySize.y - h - 4);
     if m.bottom then y = math.max(4, m.bottom - h); end   -- opened above something (the Main Menu's lists)
@@ -1118,13 +1263,26 @@ function W.drawMenu()
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     imgui.SetNextWindowFocus();
     local flags = bit.bor(ImGuiWindowFlags_NoTitleBar, ImGuiWindowFlags_NoBackground, ImGuiWindowFlags_NoScrollbar,
-        ImGuiWindowFlags_NoResize, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
+        ImGuiWindowFlags_NoScrollWithMouse, ImGuiWindowFlags_NoResize, ImGuiWindowFlags_NoMove, ImGuiWindowFlags_NoSavedSettings);
     -- opened by the mouse with the pad in the windows: the mouse's (its rows aren't the pad's, lit by the mouse
     -- alone) till the pad is pressed, then its first row takes the pad
     local nav = package.loaded['modules.pad.nav'];
     if m.mouse and (not (nav and nav.here) or nav.padAt ~= m.padAt) then
         m.mouse = nil;
         if nav and nav.here then nav.focusTo = W.menuFirst(m.items); end
+    end
+    -- more rows than shown: the pad's row (or the one it is sent to) kept in view with the rows either side
+    if n > rows then
+        local padRow;
+        if nav and nav.here and not m.mouse then
+            padRow = tonumber(tostring(nav.focusTo or ''):match('^##mi(%d+)$'))
+                or tonumber(tostring(nav.cur or ''):match('^##mi(%d+)$'));
+            padRow = padRow and m.pos[padRow];   -- (its place among the rows; a pinned one: none)
+        end
+        if padRow ~= m.padRow then m.top = W.menuTop(m.top, padRow, n, rows); m.padRow = padRow;
+        else m.top = W.menuTop(m.top, nil, n, rows); end
+    else
+        m.top = 0;
     end
     if imgui.Begin('###xihq_menu', { true }, flags) then
         local dl = imgui.GetWindowDrawList();
@@ -1135,14 +1293,90 @@ function W.drawMenu()
             theme.rule(dl, x + 10 * s, x + w - 10 * s, cy + titleH - 6 * s);
             cy = cy + titleH;
         end
-        for i, it in ipairs(m.items) do
+        local enter = false;
+        if m.build then
+            -- the Search field: typing filters the rows; Enter picks the first; Esc (the field takes it) closes
+            imgui.SetCursorScreenPos({ x + 10 * s, cy + 2 * s });
+            imgui.PushItemWidth(w - 20 * s);
+            if m.focusFind then imgui.SetKeyboardFocusHere(0); m.focusFind = nil; end
+            local okF, entered = pcall(imgui.InputTextWithHint, '##mfind', 'Search', m.find, 64,
+                ImGuiInputTextFlags_EnterReturnsTrue);
+            imgui.PopItemWidth();
+            W.navItem('##mfind', x + 10 * s, cy + 2 * s, w - 20 * s, findH - 6 * s);
+            enter = okF and entered == true;
+            local okA, active = pcall(imgui.IsItemActive);
+            local okK, esc = pcall(imgui.IsKeyPressed, ImGuiKey_Escape, false);
+            if okA and active and okK and esc then W.menu = nil; end
+            cy = cy + findH;
+        end
+        if #pins > 0 then
+            -- the bar: '<  Back' on the left in gold, a tool (Sort by) on the right in a small box; a rule under
+            local lx, rx = x + 8 * s, x + w - 8 * s;
+            for _, i in ipairs(pins) do
+                local it = m.items[i];
+                local label = it.back and ('<  ' .. it[1]) or it[1];
+                local size = it.back and 13 or 12;
+                local bw = W.measure(label, size) + (it.back and 16 or 20) * s;
+                local bx = it.back and lx or (rx - bw);
+                if it.back then lx = lx + bw + 6 * s; else rx = rx - bw - 6 * s; end
+                imgui.SetCursorScreenPos({ bx, cy + 2 * s });
+                imgui.InvisibleButton('##mi' .. i, { bw, pinH - 6 * s });
+                local hover;
+                if m.mouse then hover = nav.mouseOver() and not it[3];
+                else W.navItem('##mi' .. i, bx, cy + 2 * s, bw, pinH - 6 * s); hover = W.over() and not it[3]; end
+                if hover then pcall(function () require('modules.ui.cursor').point('link'); end); end
+                if it.tool then
+                    dl:AddRectFilled({ bx, cy + 3 * s }, { bx + bw, cy + pinH - 5 * s },
+                        theme.u32(hover and theme.C.select or { 0, 0, 0 }, hover and 1 or 0.35), 4 * s);
+                elseif hover then
+                    dl:AddRectFilled({ bx, cy + 3 * s }, { bx + bw, cy + pinH - 5 * s }, theme.u32(theme.C.select), 4 * s);
+                end
+                local _, th = W.measure(label, size);
+                W.text(dl, bx + (it.back and 8 or 10) * s, cy + (pinH - th) / 2 - 1 * s, label,
+                    hover and theme.C.title or theme.C.gold, size);
+                if imgui.IsItemClicked(0) and not it[3] then
+                    W.menu, W.menuWas = nil, m;
+                    local ok, err = pcall(it[2]);
+                    if not ok then print('[XIHQ] ' .. tostring(err)); end
+                end
+            end
+            theme.rule(dl, x + 10 * s, x + w - 10 * s, cy + pinH - 2 * s);
+            cy = cy + pinH;
+        end
+        if m.build and n == 0 then W.text(dl, x + 18 * s, cy + 5 * s, 'No match.', theme.C.dim, 14); end
+        if enter and W.menu == m then   -- Enter in the field: the first row that isn't Back or a tool (Sort)
+            for _, it in ipairs(m.items) do
+                if not (it.back or it.tool or it[3]) then
+                    W.menu, W.menuWas = nil, m;
+                    local ok, err = pcall(it[2]);
+                    if not ok then print('[XIHQ] ' .. tostring(err)); end
+                    break;
+                end
+            end
+        end
+        if bar > 0 then
+            -- the wheel scrolls it (3 rows a notch); a thin rail with a thumb shows where
+            if imgui.IsWindowHovered() then
+                local wheel = io and io.MouseWheel or 0;
+                if wheel ~= 0 then m.top = W.menuTop(m.top - (wheel > 0 and 3 or -3), nil, n, rows); end
+            end
+            local rx, ry0, ry1 = x + w - bar / 2 - 4 * s, cy, cy + rowH * rows;
+            local th = math.max(18 * s, (ry1 - ry0) * rows / n);
+            local ty = ry0 + (m.top / math.max(1, n - rows)) * (ry1 - ry0 - th);
+            dl:AddRectFilled({ rx - 1.5 * s, ry0 }, { rx + 1.5 * s, ry1 }, theme.u32({ 0, 0, 0 }, 0.45), 1.5 * s);
+            dl:AddRectFilled({ rx - 2.5 * s, ty }, { rx + 2.5 * s, ty + th }, theme.u32(theme.C.gold), 2.5 * s);
+        end
+        local rw = w - bar;   -- the rows' width
+        for p = m.top + 1, m.top + rows do
+            local i = list[p];
+            local it = m.items[i];
             imgui.SetCursorScreenPos({ x + 4 * s, cy });
-            imgui.InvisibleButton('##mi' .. i, { w - 8 * s, rowH });
+            imgui.InvisibleButton('##mi' .. i, { rw - 8 * s, rowH });
             local hover;
             if m.mouse then
                 hover = nav.mouseOver() and not it[3];
             else
-                W.navItem('##mi' .. i, x + 4 * s, cy, w - 8 * s, rowH);
+                W.navItem('##mi' .. i, x + 4 * s, cy, rw - 8 * s, rowH);
                 hover = W.over() and not it[3];
             end
             if hover and m.hover then pcall(m.hover, i); end   -- (the Main Menu's lists: the pointing hand)
@@ -1152,14 +1386,26 @@ function W.drawMenu()
             if hover and not m.hover then   -- XIV's pointing hand over a row
                 pcall(function () require('modules.ui.cursor').point('link'); end);
             end
-            if hover and not theme.piece(dl, theme.P.rowHover, x + 4 * s, cy, x + w - 4 * s, cy + rowH) then
-                dl:AddRectFilled({ x + 4 * s, cy }, { x + w - 4 * s, cy + rowH }, theme.u32(theme.C.select), 4 * s);
+            if hover and not theme.piece(dl, theme.P.rowHover, x + 4 * s, cy, x + rw - 4 * s, cy + rowH) then
+                dl:AddRectFilled({ x + 4 * s, cy }, { x + rw - 4 * s, cy + rowH }, theme.u32(theme.C.select), 4 * s);
             end
             W.text(dl, x + 18 * s, cy + 5 * s, it[1], it[3] and theme.C.dim or (hover and theme.C.title or theme.C.text), 14);
+            if it.fav then W.star(dl, x + 10 * s, cy + rowH / 2, 5 * s, theme.u32(theme.C.gold)); end   -- a favorite
+            if it.alt then W.padOffer(1, it.fav and 'Unfavorite' or 'Favorite'); end   -- (the pad's X: its right-click)
             if W.dotOn(it) then W.glowDot(dl, x + 18 * s + W.measure(it[1], 14) + 11 * s, cy + rowH / 2, 3.5 * s); end
+            -- on the right: '>' (a row that opens another menu), else its note (a spell's MP, an item's count)
+            if it.more then
+                W.textRight(dl, x + rw - 14 * s, cy + 5 * s, '>', hover and theme.C.title or theme.C.dim, 14);
+            elseif it.note then
+                W.textRight(dl, x + rw - 14 * s, cy + 7 * s, it.note, theme.C.dim, 12);
+            end
             if imgui.IsItemClicked(0) and not it[3] then
-                W.menu = nil;
+                W.menu, W.menuWas = nil, m;
                 local ok, err = pcall(it[2]);
+                if not ok then print('[XIHQ] ' .. tostring(err)); end
+            elseif it.alt and imgui.IsItemClicked(1) then   -- a row's own right-click menu (a favorite's)
+                W.menu, W.menuWas = nil, m;
+                local ok, err = pcall(it.alt);
                 if not ok then print('[XIHQ] ' .. tostring(err)); end
             end
             cy = cy + rowH;

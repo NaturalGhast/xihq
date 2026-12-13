@@ -98,9 +98,13 @@ local function pick(face, em)
 end
 
 ---How text is laid out in a face at a size: { font, k (scale), w, h, cps } or false (a glyph is missing).
+---(Kept by face, size and text: no key string made each call; text is drawn every frame.)
 local function layout(text, px, faceName)
-    local key = faceName .. '\0' .. px .. '\0' .. text;
-    local l = cache[key];
+    local byFace = cache[faceName];
+    if not byFace then byFace = {}; cache[faceName] = byFace; end
+    local byPx = byFace[px];
+    if not byPx then byPx = {}; byFace[px] = byPx; end
+    local l = byPx[text];
     if l ~= nil then return l; end
     l = false;
     local face = M.FACES[faceName];
@@ -122,13 +126,23 @@ local function layout(text, px, faceName)
         end
         face = face.next and M.FACES[face.next] or nil;
     end
-    if cached > 4000 then cache, cached = {}, 0; end
-    cache[key], cached = l, cached + 1;
+    if cached > 4000 then
+        cache, cached = {}, 0;
+        byPx = {};
+        cache[faceName] = { [px] = byPx };
+    end
+    byPx[text], cached = l, cached + 1;
     return l;
 end
 
+local sheetPath = {};   -- sheet number -> its file (made once, not for each glyph drawn)
 local function sheet(t)
-    local path = (root or '') .. 'fonts\\font' .. (math.floor(t / 4) + 1) .. '_' .. (t % 4) .. '.png';
+    local path = sheetPath[t];
+    if not path or sheetPath.root ~= root then
+        if sheetPath.root ~= root then sheetPath = { root = root }; end
+        path = (root or '') .. 'fonts\\font' .. (math.floor(t / 4) + 1) .. '_' .. (t % 4) .. '.png';
+        sheetPath[t] = path;
+    end
     local tex = gfx.file(path);
     if not tex and not failed[path] then
         failed[path] = true;   -- (gfx.file tries a file once: out of video memory, it stays failed this load)
@@ -167,27 +181,45 @@ function M.familyOf(text, px, faceName)
     return l.font.name and l.font.name:match('^(.-)_%d+$'), l.font.name;
 end
 
----Draws text with its top-left at x, y. Returns false when it can't (draw it another way).
-function M.draw(dl, x, y, text, col, px, faceName)
-    if not M.ready then return false; end
-    local l = layout(tostring(text), px, M.FACES[faceName] and faceName or 'body');
-    if not l or not drawable(l) then return false; end
+-- A layout's glyphs as drawn, made once: { sheet, dx (from the pen's start), dy (from the top), w, h, uv0, uv1 }.
+local function quads(l)
+    if l.q then return l.q; end
     local f, k = l.font, l.k;
     local tw, th = f.tw or 1024, f.th or 1024;
-    local top = y + l.h * BASE - f.ascent * k;
-    local pen, prev = x, nil;
+    local q, pen, prev = {}, 0, nil;
     for _, cp in ipairs(l.cps) do
         local gl = f.g[cp];
         if prev and f.k then pen = pen + (f.k[prev * 65536 + cp] or 0) * k; end
         local w, h = gl[4], gl[5];
         if w > 0 and h > 0 and cp ~= 32 then
-            local tex = sheet(gl[1]);
-            local x0, y0 = math.floor(pen + 0.5), math.floor(top + gl[7] * k + 0.5);
-            dl:AddImage(tex.ptr, { x0, y0 }, { x0 + w * k, y0 + h * k },
-                { gl[2] / tw, gl[3] / th }, { (gl[2] + w) / tw, (gl[3] + h) / th }, col);
+            q[#q + 1] = { gl[1], pen, gl[7] * k, w * k, h * k,
+                { gl[2] / tw, gl[3] / th }, { (gl[2] + w) / tw, (gl[3] + h) / th } };
         end
         pen = pen + gl[6] * k;
         prev = cp;
+    end
+    l.q = q;
+    return q;
+end
+
+-- (ImGui reads the corners as each image is added: the same two tables serve every glyph)
+local P0, P1 = { 0, 0 }, { 0, 0 };
+local floor = math.floor;
+
+---Draws text with its top-left at x, y. Returns false when it can't (draw it another way).
+function M.draw(dl, x, y, text, col, px, faceName)
+    if not M.ready then return false; end
+    local l = layout(tostring(text), px, M.FACES[faceName] and faceName or 'body');
+    if not l or not drawable(l) then return false; end
+    local top = y + l.h * BASE - l.font.ascent * l.k;
+    local q = quads(l);
+    for i = 1, #q do
+        local g = q[i];
+        local tex = sheet(g[1]);
+        local x0, y0 = floor(x + g[2] + 0.5), floor(top + g[3] + 0.5);
+        P0[1], P0[2] = x0, y0;
+        P1[1], P1[2] = x0 + g[4], y0 + g[5];
+        dl:AddImage(tex.ptr, P0, P1, g[6], g[7], col);
     end
     return true;
 end

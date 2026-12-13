@@ -15,6 +15,11 @@ end
 
 function M.log(fmt, ...)
     if not M.on then return; end
+    M.always(fmt, ...);
+end
+
+---A line to the log even with /xihq debug off (a report asked for: /xihq perf).
+function M.always(fmt, ...)
     if not file then
         file = io.open(AshitaCore:GetInstallPath() .. 'logs\\xihq-debug.log', 'a');
         if not file then return; end

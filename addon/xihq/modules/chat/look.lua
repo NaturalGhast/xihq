@@ -56,23 +56,33 @@ function L.measure(t, px, face)
     return withFont(px, function () return fallback.width(t) or 0; end);   -- (its runs in the fallbacks)
 end
 
+-- (the log draws every line on screen each frame: no tables or functions made for each run of text)
+local BLACK = { 0, 0, 0 };
+local AT = { 0, 0 };
+local pDl, pX, pY, pSh, pC, pShadow;
+local function eachPiece(piece, dx)   -- symbols and Japanese the font lacks: in the fallbacks
+    if pShadow then AT[1], AT[2] = pX + dx + 1, pY + 1; pDl:AddText(AT, pSh, piece); end
+    AT[1], AT[2] = pX + dx, pY;
+    pDl:AddText(AT, pC, piece);
+end
+local function plainText(t) fallback.each(t, eachPiece); end
+
 ---Draws text with its top-left at x, y (with a shadow when asked).
 function L.text(dl, x, y, t, col, px, face, shadow, alpha)
     alpha = alpha or 1;
     if L.xiv and xivfont.measure(t, px, face or 'body') then
         if shadow then
             local o = math.max(1, math.floor(px / 15 + 0.5));
-            xivfont.draw(dl, x + o, y + o, t, u32({ 0, 0, 0 }, 0.85 * alpha), px, face or 'body');
+            xivfont.draw(dl, x + o, y + o, t, u32(BLACK, 0.85 * alpha), px, face or 'body');
         end
         if xivfont.draw(dl, x, y, t, u32(col, alpha), px, face or 'body') then return; end
     end
-    withFont(px, function ()
-        local sh, c = u32({ 0, 0, 0 }, 0.85 * alpha), u32(col, alpha);
-        fallback.each(t, function (piece, dx)   -- symbols and Japanese the font lacks: in the fallbacks
-            if shadow then dl:AddText({ x + dx + 1, y + 1 }, sh, piece); end
-            dl:AddText({ x + dx, y }, c, piece);
-        end);
-    end);
+    local pushed = px ~= L.fontPx and pcall(imgui.PushFont, L.font, math.floor(px + 0.5));
+    pDl, pX, pY, pSh, pC, pShadow = dl, x, y, u32(BLACK, 0.85 * alpha), u32(col, alpha), shadow;
+    local ok, err = pcall(plainText, t);
+    pDl = nil;
+    if pushed then imgui.PopFont(); end
+    if not ok then error(err, 0); end
 end
 
 -- ---------------------------------------------------------------- pieces

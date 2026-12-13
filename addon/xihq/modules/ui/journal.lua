@@ -56,8 +56,10 @@ end
 M.J = J;
 
 local dirtyAt;
+M.rev = 0;   -- counts changes to the logs and choices: what's built from them (the Duty List) is built again
 local function changed()
     dirtyAt = dirtyAt or os.clock();
+    M.rev = M.rev + 1;
 end
 M.changed = changed;
 
@@ -165,7 +167,7 @@ function M.table(fid)
     if debug.on then debug.log('journal: file %d %s', fid, t and (#t.list .. ' entries') or 'not read'); end
     return t or nil;
 end
-function M.forget() tables = {}; end
+function M.forget() tables = {}; M.rev = M.rev + 1; end
 
 ---The game's text cut into blocks: { { label = 'Summary' } | { text = '...' } }. A line starting with a space
 ---goes on the one before (a hyphen at a line's end joins without one); "Word:" alone on a line is a label.

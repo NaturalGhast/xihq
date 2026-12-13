@@ -308,6 +308,8 @@ add{ page = 'input.mouse', group = 'Clicks', kind = 'toggle', key = 'ui.hover_cu
 add{ page = 'input.mouse', group = 'Clicks', kind = 'toggle', key = 'ui.click_self', label = 'Click to target self',
      tip = 'Off: the click goes to whoever is behind you. The party list and F1 still do.', default = false,
      cmd = '/xihq target self on|off' };
+add{ page = 'input.mouse', group = 'Clicks', kind = 'toggle', key = 'ui.rclick_self', label = 'Right-click self for your menu',
+     tip = 'Magic, Abilities, Trust, Items on you. Left clicks still go to whoever is behind you.', default = false };
 add{ page = 'input.mouse', group = 'Cursor', kind = 'choice', key = 'ui.cursor_size', label = 'Mouse cursor',
      tip = 'Auto: sized with the HUD.', default = 0, options = M.CURSOR_SIZES, cmd = '/xihq cursor size <n|auto>',
      fmt = function (v) return ('%d%%'):format(tonumber(v) or 0); end };
@@ -455,11 +457,18 @@ add{ page = 'chat.npc', group = 'Balloons', kind = 'toggle', key = 'ui.battle_ta
 
 -- Party & Targeting ----------------------------------------------------------------------------------------
 
-add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.tab_target', label = 'Tab cycles targets',
-     tip = 'Nearest first. Shift+Tab: back.', default = true, after = uiChanged };
+add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.game_target', label = "Use the game's targeting",
+     tip = "Tab and the D-pad's left / right: the game's own. Clicks stay XIHQ's.", default = false, after = uiChanged,
+     cmd = '/xihq target game on|off' };
+add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.tab_self', label = 'Tab starts on yourself',
+     tip = 'With nothing targeted. Off: the nearest. Then Tab goes right on screen, Shift+Tab left.', default = false,
+     depends = '!ui.game_target', cmd = '/xihq target tabself on|off' };
+add{ page = 'party.target', group = 'Targeting', kind = 'toggle', key = 'ui.pad_self', label = 'D-pad starts on yourself',
+     tip = "With nothing targeted. Off: the nearest. Then left / right go that way on screen.", default = false,
+     depends = '!ui.game_target', cmd = '/xihq target padself on|off' };
 local function keysMod() return require('modules.keys.init'); end
 add{ page = 'party.target', group = 'Targeting', kind = 'choice', key = 'keys.tab_mod', label = "Second filter's key",
-     tip = 'Tab with it goes through the second filter. Its keys are in Keys.', default = 'ctrl', depends = 'ui.tab_target',
+     tip = 'Tab with it goes through the second filter. Its keys are in Keys.', default = 'ctrl', depends = '!ui.game_target',
      options = { { 'ctrl', 'Ctrl+Tab' }, { 'shift', 'Shift+Tab' }, { 'alt', 'Alt+Tab' } },
      get = function () return keysMod().tabMod() or 'ctrl'; end,
      set = function (_, v) keysMod().setTabMod(v); end };
@@ -485,13 +494,13 @@ do
         for _, kind in ipairs(tg.KINDS) do
             add{ page = 'party.target', group = which == 'a' and 'Tab goes through' or 'Second filter goes through',
                  kind = 'toggle', key = ('ui.tab_%s_%s'):format(which, kind), label = tg.LABELS[kind],
-                 default = tg.DEFAULTS[which][kind], depends = 'ui.tab_target' };
+                 default = tg.DEFAULTS[which][kind], depends = '!ui.game_target' };
         end
     end
 end
 add{ page = 'party.target', group = 'Tab goes through', kind = 'toggle', key = 'ui.tab_fallback',
      label = 'Nothing in filter: use everything', tip = "Tab goes through the second filter's; Ctrl+Tab through Tab's.",
-     default = true, depends = 'ui.tab_target' };
+     default = true, depends = '!ui.game_target' };
 add{ page = 'party.target', group = 'Target markers', kind = 'toggle', key = 'ui.target_arrow', label = 'Target arrow',
      tip = "Over the target's head.", default = true, cmd = '/xihq targetmark arrow on|off' };
 add{ page = 'party.target', group = 'Target markers', kind = 'toggle', key = 'ui.target_ring', label = 'Target ring',

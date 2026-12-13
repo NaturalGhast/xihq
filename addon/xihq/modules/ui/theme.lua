@@ -200,14 +200,17 @@ local function userPic(name)
     return u;
 end
 
+-- (ImGui reads the colour as it's asked: one table serves every call; colours are asked thousands of times a frame)
+local RGBA, WHITE = { 0, 0, 0, 1 }, { 1, 1, 1, 1 };
 function M.u32(c, a)
-    return imgui.GetColorU32({ c[1], c[2], c[3], (a or 1) * (c[4] or 1) });
+    RGBA[1], RGBA[2], RGBA[3], RGBA[4] = c[1], c[2], c[3], (a or 1) * (c[4] or 1);
+    return imgui.GetColorU32(RGBA);
 end
 
 ---White, as an image's tint: through ImGui, so a faded part (style Alpha, the cross hotbar's transparency) fades
 ---its pictures too.
 function M.white()
-    local ok, c = pcall(imgui.GetColorU32, { 1, 1, 1, 1 });
+    local ok, c = pcall(imgui.GetColorU32, WHITE);
     return ok and c or 0xFFFFFFFF;
 end
 

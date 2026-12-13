@@ -360,7 +360,7 @@ function M.drawSlot(set, n, x, y, ctx, id)
     if not (hideEmpty and not slot) then
         if ctx.hits then ctx.hits[#ctx.hits + 1] = { x, y, x + SIZE * s, y + SIZE * s }; end
         imgui.SetCursorScreenPos({ x, y });
-        local a = slot and game.resolve(slot);
+        local a = slot and game.resolveShown(slot);
         local icon = a and ((a.kind == 'item' and gfx.item(a.id)) or (a.kind == 'gs' and M.gsIcon(a))) or nil;
         local hover, _, rclick, _, box = W.slot(id, SIZE * s, icon, {
             draw = function (d, x0, y0, x1, y1, hov) face(d, x0, y0, x1, y1, a, icon, hov); end,

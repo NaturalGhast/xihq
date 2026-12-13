@@ -19,6 +19,22 @@ local okD3d, d3d8 = pcall(require, 'd3d8');
 
 local M = { range = 30, enabled = true };
 
+---Settings from before 0.9.5.4: "Tab cycles targets" (ui.tab_target) off is "Use the game's targeting" (ui.game_target)
+---on, once: the old setting is then back at its default (true), which means nothing now. s: the whole settings.
+function M.migrate(s)
+    local u = type(s) == 'table' and rawget(s, 'ui') or nil;
+    if type(u) ~= 'table' or rawget(u, 'tab_target') ~= false then return; end
+    u.game_target, u.tab_target = true, true;
+end
+
+---The targeting settings in a line (/xihq target game|tabself|padself). u: the ui settings.
+function M.describe(u)
+    local function on(k) return type(u) == 'table' and rawget(u, k) == true; end
+    if on('game_target') then return "Targeting: the game's own (Tab, D-pad left / right)."; end
+    return ("Targeting: XIHQ's, by screen side. Nothing targeted, Tab starts on %s, the D-pad on %s."):format(
+        on('tab_self') and 'you' or 'the nearest', on('pad_self') and 'you' or 'the nearest');
+end
+
 ---Whether a click in the world may land on your own character (xihq.lua reads ui.click_self).
 function M.selfClick() return true; end
 
@@ -176,13 +192,12 @@ function M.people(maxDist, mobsOnly, unseen)
                     local alive = not isMob or ((ent:GetHPPercent(i) or 0) > 0 and (ent:GetStatus(i) or 0) ~= 2 and (ent:GetStatus(i) or 0) ~= 3);
                     if d <= (drawn and maxDist or math.min(maxDist, unseenDist)) and alive then
                         local door = npc and M.doorLike(name) or nil;
-                        -- the box round the body: from the bones (one hovering, a tall one, all alike); else
-                        -- by kind, from the ground
-                        local sh = drawn and M.shape(i, x, y, z) or nil;
+                        -- the box round the body: by kind, from the ground (a mob's from its model size). Not
+                        -- from the bones: reading everyone's near you cost frames in a crowd (/xihq perf, retail:
+                        -- spikes of 10-30 ms). A body bigger than its box is the game's pick (interact.viaGame).
                         local dz = (z or 0) - mz;   -- (height: negative is up, so dz > 0 is below you)
                         list[#list + 1] = { index = i, x = x, y = y, z = z,
-                            h = (sh and sh.top) or (door and M.DOOR_H) or height(ent, i, spawn),
-                            low = sh and sh.low or nil, reach = sh and sh.reach or nil,
+                            h = (door and M.DOOR_H) or height(ent, i, spawn),
                             dist = d, dz = dz, dist3 = math.sqrt(d * d + dz * dz),
                             spawn = spawn, unseen = not drawn or nil, door = door };
                     end
@@ -233,12 +248,13 @@ end
 ---
 ---Your own character is skipped unless M.selfClick() (ui.click_self): a click there lands on whoever is behind
 ---you. The party list, F1, <me> and Tab don't come here.
-function M.at(px, py, people, quiet)
+---withSelf: your own character counts whatever M.selfClick says (a right-click with ui.rclick_self on).
+function M.at(px, py, people, quiet, withSelf)
     local cam = M.camera();
     if not cam then return nil; end
     local boxes = M.boxes(cam, people or M.people(50, false, true));
     local okS, mine = pcall(M.selfClick);
-    if okS and not mine then
+    if okS and not mine and not withSelf then
         local me = M.myIndex();
         for k = #boxes, 1, -1 do if boxes[k].index == me then table.remove(boxes, k); end end
     end
@@ -282,8 +298,8 @@ function M.near(px, py, slack)
                 local x, y, z = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i), ent:GetLocalPositionZ(i);
                 if (x - mx) ^ 2 + (y - my) ^ 2 <= M.NEAR_DIST ^ 2 then
                     local fx, fy, depth = M.project(cam, x, z, y);
-                    local sh = M.shape(i, x, y, z);
-                    local hx, hy = M.project(cam, x, z - math.max(M.DOOR_H, sh and sh.top or height(ent, i, ent:GetSpawnFlags(i) or 0)), y);
+                    -- (by kind, as M.people: no bones read for everyone near)
+                    local hx, hy = M.project(cam, x, z - math.max(M.DOOR_H, height(ent, i, ent:GetSpawnFlags(i) or 0)), y);
                     if fx and hx then
                         local tall = math.max(fy - hy, 18);
                         local half = math.max(tall * 0.6, 12) + slack;
@@ -326,8 +342,9 @@ function M.dump(range)
             local d = math.sqrt((x - mx) ^ 2 + (y - my) ^ 2);
             if d <= range then
                 local okS, sid = pcall(function () return ent:GetServerId(i); end);
-                out[#out + 1] = ('%d (0x%03X) "%s": %.1f yalms (height %+.1f), render %08X, spawn %X, server id %08X'):format(
-                    i, i, tostring(n), d, (z or 0) - (mz or 0), flags, spawn, okS and sid or 0);
+                local okT, st = pcall(function () return ent:GetStatus(i); end);
+                out[#out + 1] = ('%d (0x%03X) "%s": %.1f yalms (height %+.1f), render %08X, spawn %X, status %s, server id %08X'):format(
+                    i, i, tostring(n), d, (z or 0) - (mz or 0), flags, spawn, okT and tostring(st) or '?', okS and sid or 0);
             end
         end
     end
@@ -684,6 +701,7 @@ function M.levelInfo(index)
         if p.index == index then e = p; break; end
     end
     local _, sight = M.inSight(e);
+    if e.index and M.doorBetween(e, mx, my, mz, M.closedDoors(M.range)) then sight = 'door'; end
     return { index = index, name = ent:GetName(index), dist = d, dz = dz, allowed = allowed,
         reachable = math.abs(dz) <= allowed, myZ = mz, z = z, sight = sight };
 end
@@ -729,6 +747,63 @@ function M.inSight(e, ex, ez, ey, mesh)
         if not blocked then return true, 'clear'; end
     end
     return false, 'blocked';
+end
+
+-- Closed doors (gates, lifts: the zone's _xyz pieces) hide who is past them: the server's mesh has no doors (they
+-- open), and on retail there is no mesh at all. One is past a door when the line to it on the ground passes within
+-- M.DOOR_HALF yalms of the door's spot, M.DOOR_PAST yalms or more short of it. A door the game shows open (its
+-- status M.DOOR_OPEN, the animation the server sends as it opens) hides nothing.
+M.DOOR_HALF = 2;      -- yalms either side of a door's spot it covers (its entity may not stand at its middle)
+M.DOOR_PAST = 0.5;    -- yalms past the door one must be (one standing in the doorway isn't hidden)
+M.DOOR_OPEN = 8;      -- a door's status while open
+M.SIGHT_EYE, M.SIGHT_CHEST = 1.5, 1.2;   -- yalms over the feet: the line from your eyes to their chest, for its height
+                                         -- at the door (a door covers its own height, M.DOOR_H, from its foot)
+
+---The closed doors near you: { index, x, y, z } (none when the entities can't be read).
+function M.closedDoors(range)
+    local out = {};
+    local ok = pcall(function ()
+        local ent = mm():GetEntity();
+        local me = M.myIndex();
+        if not ent or me == 0 then return; end
+        local mx, my = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me);
+        local r = (range or M.range or 30) + M.DOOR_HALF;
+        for i = 0, LAST do
+            local flags = ent:GetRenderFlags0(i) or 0;
+            if i ~= me and flags ~= 0 and bit.band(flags, HIDDEN) == 0 and M.doorLike(ent:GetName(i)) then
+                local x, y = ent:GetLocalPositionX(i), ent:GetLocalPositionY(i);
+                if type(x) == 'number' and type(y) == 'number' and (x - mx) ^ 2 + (y - my) ^ 2 <= r * r
+                    and (tonumber(ent:GetStatus(i)) or 0) ~= M.DOOR_OPEN then
+                    out[#out + 1] = { index = i, x = x, y = y, z = tonumber(ent:GetLocalPositionZ(i)) or 0 };
+                end
+            end
+        end
+    end);
+    if not ok then return {}; end
+    return out;
+end
+
+---The closed door between you (mx, my, mz) and one from M.people, or nil. doors: from M.closedDoors.
+function M.doorBetween(e, mx, my, mz, doors)
+    if not doors or #doors == 0 or e.door then return nil; end
+    local dx, dy = e.x - mx, e.y - my;
+    local len = math.sqrt(dx * dx + dy * dy);
+    if len < 0.01 then return nil; end
+    local ux, uy = dx / len, dy / len;
+    for _, d in ipairs(doors) do
+        if d.index ~= e.index then
+            local along = (d.x - mx) * ux + (d.y - my) * uy;
+            local side = math.abs((d.x - mx) * uy - (d.y - my) * ux);
+            if along > 0 and along <= len - M.DOOR_PAST and side <= M.DOOR_HALF then
+                -- the line's height there (negative is up): from your eyes to their chest
+                local a, b = (mz or 0) - M.SIGHT_EYE, (tonumber(e.z) or 0) - M.SIGHT_CHEST;
+                local at = a + (b - a) * (along / len);
+                local foot = tonumber(d.z) or 0;
+                if at <= foot + 0.5 and at >= foot - M.DOOR_H then return d.index; end
+            end
+        end
+    end
+    return nil;
 end
 
 ---Cycling order: nearest first (distance with height counted); the same distance, left to right on screen.
@@ -840,6 +915,13 @@ function M.tabList(which)
     if not okE then ex = nil; end
     local okM, mesh = pcall(M.mesh);
     if not okM then mesh = nil; end
+    -- closed doors, and where you stand, read once for the list
+    local doors = M.closedDoors(M.range);
+    local okP, mx, my, mz = pcall(function ()
+        local ent = mm():GetEntity();
+        return ent:GetLocalPositionX(me), ent:GetLocalPositionY(me), ent:GetLocalPositionZ(me) or 0;
+    end);
+    if not okP or type(mx) ~= 'number' or type(my) ~= 'number' then doors = {}; end
     M.lastHidden = 0;
     for _, e in ipairs(people) do
         e.kind = M.kindOf(e, groups);
@@ -850,6 +932,7 @@ function M.tabList(which)
             if onScreen then
                 local seen = true;
                 if ex and mesh then seen = M.inSight(e, ex, ez, ey, mesh); end
+                if seen and #doors > 0 and M.doorBetween(e, mx, my, mz, doors) then seen = false; end
                 if seen then e.sx = sx; list[#list + 1] = e; else M.lastHidden = M.lastHidden + 1; end
             end
         end
@@ -881,12 +964,90 @@ function M.cycleList(which)
     return list, used;
 end
 
----Tab: the next one on screen within range, nearest first, of what a filter picks (which: 'a' Tab's, 'b' Tab's
----with the modifier, true monsters only); nothing in it: the other filter's (M.cycleList).
-function M.cycle(dir, which)
+-- Tab / Shift+Tab and the pad's D-pad right / left step through what's on screen by where it is on screen: right
+-- goes to the next one to the right of your target, left to the next one to the left, round again at the edge (as
+-- the game's own left / right). With nothing targeted the first press picks the nearest, or yourself when "starts
+-- on yourself" is on for that key (M.selfFirst; you're then in the round too, as in the game).
+M.selfFirst = function (from) return false; end   -- set by XIHQ: settings ui.tab_self ('tab'), ui.pad_self ('pad')
+
+---Where one is across the screen (client pixels) for M.pick; nil without a camera. The Mog House's door: right
+---of everyone.
+local function across(e)
+    if e.exit then return math.huge; end
+    return e.sx or math.huge;
+end
+
+---Left to right on screen; the same place (no camera): nearest first.
+function M.leftToRight(a, b)
+    local xa, xb = across(a), across(b);
+    if xa ~= xb then return xa < xb; end
+    return M.closer(a, b);
+end
+
+---Where an entity is across the screen (its middle), or nil. Yourself in first person (behind the camera): the
+---middle of the screen.
+function M.screenX(index)
+    local cam = M.camera();
+    if not cam or not index or index <= 0 then return nil; end
+    local ent = mm():GetEntity();
+    local x, y, z = ent:GetLocalPositionX(index), ent:GetLocalPositionY(index), ent:GetLocalPositionZ(index);
+    if type(x) ~= 'number' or type(y) ~= 'number' or type(z) ~= 'number' then return nil; end
+    local sx = M.project(cam, x, z - 1, y);
+    if not sx and index == M.myIndex() then return cam.vw * cam.kx / 2; end
+    return sx;
+end
+
+---The next one by screen side: list (from M.cycleList), your target cur, dir 1 right / -1 left, from 'tab' or
+---'pad' (which "starts on yourself" counts). Index or nil.
+function M.pick(list, cur, dir, from)
+    dir = dir or 1;
+    local okMe, me = pcall(M.myIndex);
+    if not okMe then me = 0; end
+    local okS, withSelf = pcall(M.selfFirst, from or 'tab');
+    withSelf = okS and withSelf == true and me ~= 0;
+    local ring = {};
+    for _, e in ipairs(list) do if e.index ~= me then ring[#ring + 1] = e; end end
+    if withSelf then
+        local okX, sx = pcall(M.screenX, me);
+        ring[#ring + 1] = { index = me, sx = okX and sx or nil, dist = 0, dist3 = 0, self = true };
+    end
+    if #ring == 0 then return nil; end
+    table.sort(ring, M.leftToRight);
+    if cur and cur ~= 0 then
+        for k, e in ipairs(ring) do
+            if e.index == cur then return ring[((k - 1 + dir) % #ring) + 1].index; end
+        end
+        -- your target isn't in the round (another kind, or you): the next one that side of it
+        local okC, cx = pcall(M.screenX, cur);
+        if okC and cx then
+            if dir > 0 then
+                for _, e in ipairs(ring) do if across(e) > cx then return e.index; end end
+                return ring[1].index;
+            end
+            for k = #ring, 1, -1 do if across(ring[k]) < cx then return ring[k].index; end end
+            return ring[#ring].index;
+        end
+    end
+    if withSelf then return me; end
+    -- nothing targeted: the nearest (a door, gate or the Mog House's door only when there's nobody else)
+    local best;
+    for _, e in ipairs(ring) do
+        local doorish = e.door or e.isDoor or e.exit;
+        local bestDoor = best and (best.door or best.isDoor or best.exit);
+        if not best or (bestDoor and not doorish) or ((not bestDoor == not doorish) and M.closer(e, best)) then best = e; end
+    end
+    return best and best.index or nil;
+end
+
+---Tab: the next one on screen within range, by screen side (M.pick), of what a filter picks (which: 'a' Tab's,
+---'b' Tab's with the modifier); nothing in it: the other filter's (M.cycleList). which true (the pad's enemy
+---buttons): monsters only, nearest first. from: 'tab' (default) or 'pad'.
+function M.cycle(dir, which, from)
     which = which or 'a';
     local list, used = M.cycleList(which);
-    local idx = M.nextIn(list, M.cycleCurrent(), dir or 1);
+    local idx;
+    if which == true then idx = M.nextIn(list, M.cycleCurrent(), dir or 1);
+    else idx = M.pick(list, M.cycleCurrent(), dir or 1, from or 'tab'); end
     debug.log('target: Tab (%s%s) among %d%s -> %s', which == true and 'monsters' or ('filter ' .. which),
         used ~= which and (', none: filter ' .. used) or '', #list,
         (M.lastHidden or 0) > 0 and (', %d out of sight'):format(M.lastHidden) or '', tostring(idx));

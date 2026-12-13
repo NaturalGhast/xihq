@@ -35,10 +35,20 @@ function M.onScreen(range, mobsOnly)
     local cam = t.camera();
     local ent = mm():GetEntity();
     local list = {};
+    -- closed doors: who is past one is out of sight too (modules/targeting doorBetween)
+    local doors, mx, my, mz = {}, nil, nil, nil;
+    if t.closedDoors and t.doorBetween then
+        local okD = pcall(function ()
+            doors = t.closedDoors(range or M.RANGE) or {};
+            local me = t.myIndex();
+            mx, my, mz = ent:GetLocalPositionX(me), ent:GetLocalPositionY(me), ent:GetLocalPositionZ(me) or 0;
+        end);
+        if not okD or type(mx) ~= 'number' or type(my) ~= 'number' then doors = {}; end
+    end
     for _, e in ipairs(t.people(range or M.RANGE, mobsOnly)) do
         -- (on your level, not the floor under a walkway, and in sight: modules/targeting reachable, inSight)
         if e.index ~= t.myIndex() and not e.unseen and (not t.reachable or t.reachable(e))
-            and (not t.inSight or t.inSight(e)) then
+            and (not t.inSight or t.inSight(e)) and not (#doors > 0 and t.doorBetween(e, mx, my, mz, doors)) then
             local on = true;
             if cam then
                 local sx, sy = t.project(cam, e.x, e.z - (e.h or 1) * 0.5, e.y);
@@ -66,10 +76,11 @@ function M.nearest(range, mobsOnly)
     return list[1] and list[1].index or nil;
 end
 
----D-pad left / right: the next one on screen (anyone, doors last) after your target (dir 1) or before it (-1).
----Next / previous target (dir 1 / -1) on screen. which: 'a' the keyboard's Tab filter, 'b' its second (the
----modifier's): the same lists, doors after the rest (nothing in a filter: the other's, as Tab, unless that's off:
----targeting cycleList); nil (or no filters): everyone on screen.
+---D-pad right / left (dir 1 / -1): the next target that side of yours on screen (targeting pick: with nothing
+---targeted the nearest, or yourself with "D-pad starts on yourself"). which: 'a' the keyboard's Tab filter, 'b' its
+---second (the modifier's): the same lists (nothing in a filter: the other's, as Tab, unless that's off: targeting
+---cycleList); nil (or no filters): everyone on screen. Doors are where they stand; nothing targeted, the nearest
+---that isn't one.
 function M.step(dir, which)
     local t = o.targeting;
     local list;
@@ -78,17 +89,21 @@ function M.step(dir, which)
         if ok and type(got) == 'table' then
             local okE, ent = pcall(function () return mm():GetEntity(); end);
             if not okE then ent = nil; end
-            local rest, doors = {}, {};
             for _, e in ipairs(got) do
-                local okD, door = false, false;   -- (the Mog House's door, index -1, has no name to read)
-                if not e.exit then okD, door = pcall(function () return M.isDoor(e, ent and ent:GetName(e.index)); end); end
-                if okD and door then doors[#doors + 1] = e; else rest[#rest + 1] = e; end
+                -- (the Mog House's door, index -1, has no name to read)
+                if not e.exit then
+                    local okD, door = pcall(function () return M.isDoor(e, ent and ent:GetName(e.index)); end);
+                    e.isDoor = okD and door or nil;
+                end
             end
-            for _, d in ipairs(doors) do rest[#rest + 1] = d; end
-            list = rest;
+            list = got;
         end
     end
-    local idx = t.nextIn(list or M.onScreen(M.RANGE), (t.cycleCurrent or t.current)(), dir);
+    list = list or M.onScreen(M.RANGE);
+    local cur = (t.cycleCurrent or t.current)();
+    local idx;
+    if t.pick then idx = t.pick(list, cur, dir, 'pad');
+    else idx = t.nextIn(list, cur, dir); end
     if idx then t.set(idx); end
     return idx;
 end
@@ -187,6 +202,8 @@ function M.act(id, ctx)
     if id == 'confirm' then M.confirm();
     elseif id == 'cancel' then M.cancel();
     elseif id == 'sub' then M.sub();
+    elseif (id == 'next' or id == 'prev' or id == 'next_b' or id == 'prev_b') and pad.gameTargets() then
+        return;   -- "Use the game's targeting": the game's own left / right do it
     elseif id == 'next' then M.step(1, 'a');
     elseif id == 'prev' then M.step(-1, 'a');
     elseif id == 'next_b' then M.step(1, 'b');
@@ -307,6 +324,8 @@ function M.init(opts)
     pad.sys.event = function () return gamestate.event(); end
     pad.sys.tap = function (dik, polls) o.keys.tap(dik, polls); end
     pad.sys.act = M.act;
+    -- "Use the game's targeting" (settings ui.game_target): the D-pad's left / right are the game's own
+    pad.gameTargets = function () return rawget(xui.settings.ui, 'game_target') == true; end
     pad.onStart = function (via)
         nav.shim();
         if pad.inputMode() == nil then return; end   -- (the "Gamepad detected" prompt asks)

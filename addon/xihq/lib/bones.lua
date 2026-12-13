@@ -27,10 +27,11 @@ M.sys = {
     readable = function (a, n) return require('modules.jump.probe').readable(a, n); end,
     u32 = function (a) return tonumber(ffi.cast('const uint32_t*', a)[0]) % 0x100000000; end,
     ---16 floats from a (readable), 0-based; NaN and infinity as 1e30 (a NaN can turn into another Lua value).
-    matrix = function (a)
+    ---Into m when given (one table for every bone read: up to 256 a body, for everyone near).
+    matrix = function (a, m)
         local u = ffi.cast('const uint32_t*', a);
         local p = ffi.cast('const float*', a);
-        local m = {};
+        m = m or {};
         for i = 0, 15 do
             if bit.band(u[i], 0x7F800000) == 0x7F800000 then m[i] = 1e30; else m[i] = tonumber(p[i]); end
         end
@@ -59,6 +60,8 @@ function M.isMatrix(m)
     return math.abs(m[12]) < 1e5 and math.abs(m[13]) < 1e5 and math.abs(m[14]) < 1e5;
 end
 
+local scratch = {};   -- (sys.matrix fills it: read and done with before the next bone)
+
 ---The bones of a model: list of { x, h, y } (in the world), or nil and why.
 function M.read(actor)
     local s = M.sys;
@@ -73,7 +76,7 @@ function M.read(actor)
         -- (checked 16 bones at a time; one at a time where a block of 16 runs past what can be read)
         if n % 16 == 0 then ok = s.readable(a, 16 * M.STRIDE); end
         if not ok and not s.readable(a, M.STRIDE) then break; end
-        local m = s.matrix(a);
+        local m = s.matrix(a, scratch);
         if not M.isMatrix(m) then break; end
         out[#out + 1] = { x = m[12], h = m[13], y = m[14] };
     end
@@ -110,11 +113,15 @@ function M.unstray(bones, x, y, z)
     return out;
 end
 
+-- Kept a little less than M.EVERY, by index (three quarters to all of it): everyone near is first read in the same
+-- frame, and all read again together made a long frame every quarter second in a crowd.
+local function keep(i) return M.EVERY * (0.75 + 0.25 * (i % 4) / 4); end
+
 function M.get(i, every)
     if not i or i == 0 then return nil; end
     local t = M.sys.now();
     local c = M.kept[i];
-    if c and t - c.at < (every or M.EVERY) and t >= c.at then return c.bones; end
+    if c and t - c.at < (every or keep(i)) and t >= c.at then return c.bones; end
     local bones;
     local okE, actor, x, y, z = pcall(M.sys.entity, i);
     if okE and actor and actor ~= 0 and x then

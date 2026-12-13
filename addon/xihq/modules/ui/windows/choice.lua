@@ -27,7 +27,12 @@ M.serverOn = function () return false; end   -- set by XIHQ: true while XIHQ is 
 M.findServer = function () return require('lib.servermenu').read(); end
 M.toUtf8 = function (s) return s; end         -- set by XIHQ: the game's text as UTF-8
 local DIK_UP, DIK_DOWN, DIK_RETURN, DIK_ESC = 0xC8, 0xD0, 0x1C, 0x01;
-local STEP = 0.12;   -- seconds between key presses
+local STEP = 0.12;   -- seconds between key presses, paced by frames (until XIHQ has seen a key read: M.keyPoll)
+-- Paced by the game's own key reads instead: each press held for its HOLD reads, then let go for GAP reads (the
+-- game sees each one go down and up), and at least MIN_STEP seconds apart. Retail, a home point: 22 moves at STEP
+-- took 2.8 s, each menu step a lag. 0.05 s: about the game's own pace when it repeats a held arrow (seven rows or
+-- more in under 0.42 s), so its menu sees nothing faster than it makes itself.
+M.GAP, M.MIN_STEP = 1, 0.05;
 -- How many of the game's key reads each press lasts: Enter only one, or the game's next line (which can
 -- come within two frames) takes it too and is skipped.
 local HOLD = { [DIK_UP] = 2, [DIK_DOWN] = 2, [DIK_RETURN] = 1, [DIK_ESC] = 1 };
@@ -305,10 +310,26 @@ function M.tick(on)
         end
     end
     if M.q then M.watch(M.q, t); end
-    if M.seq and #M.seq > 0 and t >= (M.nextAt or 0) then
+    if not M.polled and M.seq and #M.seq > 0 and t >= (M.nextAt or 0) then
         local k = table.remove(M.seq, 1);
         M.tap(k, HOLD[k] or 1);
         M.nextAt = t + STEP;
+    end
+end
+
+---Each read of the key state by the game, before XIHQ's presses are put in it: the next key of an answer, once
+---the last one has been held its reads and let go GAP more (and MIN_STEP seconds have gone).
+function M.keyPoll(t)
+    M.polled = true;
+    if (M.pollWait or 0) > 0 then M.pollWait = M.pollWait - 1; return; end
+    if not (M.seq and #M.seq > 0) or (t or 0) < (M.nextAt or 0) then return; end
+    local k = table.remove(M.seq, 1);
+    local hold = HOLD[k] or 1;
+    M.tap(k, hold);
+    M.pollWait = hold + M.GAP - 1;   -- (this read is the press's first)
+    M.nextAt = (t or 0) + M.MIN_STEP;
+    if #M.seq == 0 and M.answerAt then
+        debug.log('choice: the answer\'s keys sent in %.2f s', (t or 0) - M.answerAt);
     end
 end
 
@@ -320,7 +341,7 @@ function M.choose(pos)
     local d = pos - q.cursor;
     for _ = 1, math.abs(d) do seq[#seq + 1] = d > 0 and DIK_DOWN or DIK_UP; end
     seq[#seq + 1] = DIK_RETURN;
-    M.seq, M.nextAt = seq, 0;
+    M.seq, M.nextAt, M.pollWait, M.answerAt = seq, 0, 0, M.now();
     q.cursor, q.chosen = pos, true;
     -- an answer naming an item: the item a following question asks about ("Obtain this item?")
     if q.list[pos][3] then M.picked = { id = q.list[pos][3], at = M.now() };
@@ -328,13 +349,39 @@ function M.choose(pos)
     debug.log('choice: answering %d (%s): %d moves, then Enter', pos, q.list[pos][1], math.abs(d));
 end
 
----Up or Down pressed while the choice is open (the game moves its cursor; XIHQ follows).
+---Up or Down pressed while the choice is open (the game moves its cursor; XIHQ follows). The game's cursor
+---stops at the ends of the list, it doesn't wrap (retail, a home point's menus, 2026-12-12: Up on the first
+---row left the game on it while XIHQ's band went to the last; "No" was highlighted and "Yes" sent).
 function M.cursorKey(dir)
     local q = M.q;
     if not q or q.chosen then return; end
     local n = #q.list;
-    q.cursor = ((q.cursor - 1 + dir) % n) + 1;
+    q.cursor = math.max(1, math.min(n, q.cursor + dir));
     q.keyed = true;   -- the band follows the keys until the mouse moves
+end
+
+-- An arrow held this long: the game repeats it at its own pace (a 0.7 s hold moved its cursor seven rows or more,
+-- a 0.28 s one didn't repeat), which XIHQ can't count. The choice goes to the game's own menu, its cursor shown.
+M.REPEAT_AFTER = 0.25;
+local arrowAt = {};   -- dir -> when the arrow went down (nil: up)
+
+---Each key-state poll: whether Up and Down read held, and the time. Moves XIHQ's cursor on each press; an arrow
+---held long enough for the game to repeat it leaves the choice to the game.
+function M.arrows(up, down, t)
+    for dir, held in pairs({ [-1] = up, [1] = down }) do
+        if not held then
+            arrowAt[dir] = nil;
+        elseif not arrowAt[dir] then
+            arrowAt[dir] = t;
+            M.cursorKey(dir);
+        elseif t - arrowAt[dir] >= M.REPEAT_AFTER then
+            local q = M.q;
+            if q and not q.chosen and not (M.seq and #M.seq > 0) then
+                M.q, M.box, M.rows, M.leftToGame, M.tries = nil, nil, nil, true, 30;
+                debug.log('choice: an arrow key held, the game repeats it: left to the game (its own cursor)');
+            end
+        end
+    end
 end
 
 -- ---------------------------------------------------------------- drawing
@@ -502,9 +549,17 @@ function M.mouse(e)
     if msg ~= 0x201 and msg ~= 0x202 and msg ~= 0x203 then return; end
     if e.x < b[1] or e.x > b[3] or e.y < b[2] or e.y > b[4] then return; end
     if msg == 0x201 then
+        local hit;
         for pos, r in ipairs(M.rows or {}) do
-            if e.x >= r[1] and e.x <= r[3] and e.y >= r[2] and e.y <= r[4] then M.choose(pos); end
+            if e.x >= r[1] and e.x <= r[3] and e.y >= r[2] and e.y <= r[4] then hit = pos; end
         end
+        if debug.on then   -- (retail: "I picked Eastern Adoulin", the log said row 2, Western: where the rows were)
+            local ys = {};
+            for pos, r in ipairs(M.rows or {}) do ys[pos] = ('%d-%d'):format(r[2], r[4]); end
+            debug.log('choice: click at %d,%d: row %s (rows y %s; the band on %s)', e.x, e.y, tostring(hit),
+                table.concat(ys, ' '), tostring(M.q.hover));
+        end
+        if hit then M.choose(hit); end
     end
     e.blocked = true;
 end

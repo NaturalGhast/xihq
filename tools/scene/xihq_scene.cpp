@@ -419,6 +419,11 @@ uint32_t g_opAge = kOccStale + 1;
 bool g_occOff = false;
 IDirect3DSurface8* g_occRt = nullptr;
 uint32_t g_occW = 0, g_occH = 0;
+// The target lives in the game's 32-bit address space (as big as its depth buffer: 4096 x 4096 at the highest
+// background resolution). 16-bit first: 32 MB there, not 64 (a retail crash, 2026-12-12: the game out of address
+// space). 32-bit when the device won't take a 16-bit target with its depth (from then on, this load).
+uint32_t g_occBpp = 0;      // bytes a pixel of the target made (0: none yet)
+bool g_occNo16 = false;     // a 16-bit target refused (made, or pointed at with the depth): 32-bit only
 RECT g_occRect[kOccMax];
 bool g_occIn[kOccMax];
 uint32_t g_occKey[kOccMax];
@@ -439,6 +444,7 @@ double msBetween(const LARGE_INTEGER& a, const LARGE_INTEGER& b) {
 
 void occRelease() {
     if (g_occRt) { g_occRt->Release(); g_occRt = nullptr; }
+    g_occBpp = 0;
     g_occPending = false;
 }
 
@@ -488,9 +494,29 @@ void occDraw() {
     if (dd.MultiSampleType != D3DMULTISAMPLE_NONE) { oldRt->Release(); ds->Release(); occFail(8, 0); return; }
     if (g_occRt && (g_occW != dd.Width || g_occH != dd.Height)) occRelease();
     if (!g_occRt) {
-        hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_occRt);
-        if (FAILED(hr)) hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_occRt);
-        if (FAILED(hr) || !g_occRt) { g_occRt = nullptr; oldRt->Release(); ds->Release(); occFail(2, hr); return; }
+        hr = E_FAIL;
+        if (!g_occNo16) {
+            // a 16-bit target with this depth: asked of Direct3D first (older cards want the same bit depth)
+            IDirect3D8* d3d = nullptr;
+            D3DDEVICE_CREATION_PARAMETERS cp = {};
+            D3DDISPLAYMODE dm = {};
+            bool match = false;
+            if (SUCCEEDED(d->GetDirect3D(&d3d)) && d3d) {
+                if (SUCCEEDED(d->GetCreationParameters(&cp)) && SUCCEEDED(d->GetDisplayMode(&dm)))
+                    match = SUCCEEDED(d3d->CheckDepthStencilMatch(cp.AdapterOrdinal, cp.DeviceType, dm.Format,
+                        D3DFMT_R5G6B5, dd.Format));
+                d3d->Release();
+            }
+            if (match) hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_R5G6B5, D3DMULTISAMPLE_NONE, TRUE, &g_occRt);
+            if (SUCCEEDED(hr) && g_occRt) g_occBpp = 2;
+            else { g_occRt = nullptr; g_occNo16 = true; }
+        }
+        if (!g_occRt) {
+            hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_A8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_occRt);
+            if (FAILED(hr)) hr = d->CreateRenderTarget(dd.Width, dd.Height, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, TRUE, &g_occRt);
+            if (FAILED(hr) || !g_occRt) { g_occRt = nullptr; oldRt->Release(); ds->Release(); occFail(2, hr); return; }
+            g_occBpp = 4;
+        }
         g_occW = dd.Width; g_occH = dd.Height;
     }
     xs::Mat vp = xs::mul(*(const xs::Mat*)&view, *(const xs::Mat*)&proj);
@@ -517,6 +543,12 @@ void occDraw() {
         return;
     }
     hr = d->SetRenderTarget(g_occRt, ds);
+    if (FAILED(hr) && g_occBpp == 2) {   // the 16-bit target not taken with this depth: 32-bit next time
+        g_occNo16 = true;
+        oldRt->Release(); ds->Release();
+        occRelease();
+        return;
+    }
     if (FAILED(hr)) { oldRt->Release(); ds->Release(); occFail(4, hr); return; }
     d->SetViewport(&port);
     d->Clear(nc, clr, D3DCLEAR_TARGET, 0, 1.0f, 0);
@@ -582,8 +614,11 @@ bool occRead() {
             const RECT& r = g_occRect[i];
             bool lit = false;
             for (int yy = 0; yy < 2; ++yy) {
-                const uint32_t* row = (const uint32_t*)((const char*)lr.pBits + (r.top - u.top + yy) * lr.Pitch);
-                for (int xx = 0; xx < 2; ++xx) if (row[r.left - u.left + xx] & 0x00FFFFFF) lit = true;
+                const char* line = (const char*)lr.pBits + (r.top - u.top + yy) * lr.Pitch;
+                for (int xx = 0; xx < 2; ++xx) {
+                    if (g_occBpp == 2) { if (((const uint16_t*)line)[r.left - u.left + xx] != 0) lit = true; }
+                    else if (((const uint32_t*)line)[r.left - u.left + xx] & 0x00FFFFFF) lit = true;
+                }
             }
             state[i] = lit ? 2 : 1;
         }
@@ -721,6 +756,11 @@ __declspec(dllexport) void __cdecl xs_occstats(XsOccStats* out) {
     *out = r;
     g_os.locks = 0; g_lockSum = 0; g_os.lockMaxMs = 0;
     g_os.gapLockMaxMs = g_os.gapMaxMs = 0; g_gapSum = 0; g_os.gaps = 0;
+}
+
+// Bytes a pixel the depth's target takes (or will: 2 unless a 16-bit one was refused), so Lua can ask for room.
+__declspec(dllexport) int __cdecl xs_occbpp() {
+    return g_occBpp ? (int)g_occBpp : (g_occNo16 ? 4 : 2);
 }
 
 __declspec(dllexport) int __cdecl xs_status(char* buf, int len) {

@@ -364,8 +364,8 @@ local function windowsTab(u)
     if imgui.Button('HUD Layout...') then require('modules.ui.hudlayout').open(); end
     check("'-' opens the System menu", 'own_menu', u, changed);
     tip("Off: the game's main menu.");
-    check('Tab cycles targets (Shift+Tab: back)', 'tab_target', u, changed);
-    tip('Nearest first.');
+    check("Use the game's targeting", 'game_target', u, changed);
+    tip("Tab and the D-pad's left / right: the game's own.");
     check('Click someone to target them', 'click_target', u, changed);
     check('Click to target self', 'click_self', u, changed);
     tip('Off: the click goes to whoever is behind you. The party list and F1 still do.');

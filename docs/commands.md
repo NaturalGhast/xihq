@@ -27,6 +27,9 @@ name before 0.9.0, still works through the beta.
 | `/xihq targetmark [on\|off \| arrow\|ring\|self on\|off \| size 0.5-2 \| opacity 0.1-1 \| probe]` | The arrow over your target and the ring round it (also in Settings, Party & Targeting > Targeting). `self on` adds a ring under you. `probe` shows the size, height and ground the markers use for your target. |
 | `/xihq pad [on\|off]` | Controller mode on (Gamepad mode) or off (Mouse mode). Alone: the mode, and whether a pad is in use. See [Controller](controller.md). |
 | `/xihq jump [on\|off] [emote on\|off]` | Whether Space jumps (off: Space opens the chat line), and with the `/jump` emote. See [Camera and jump](camera-and-jump.md). |
+| `/xihq target game on\|off` | **Use the game's targeting**: Tab, Shift+Tab and the controller's D-pad left / right do the game's own targeting, in its own order. Off (the default): XI:HQ's, by screen side. Clicking someone still targets them. Also in Settings, Party & Targeting > Targeting. |
+| `/xihq target tabself on\|off` | Whether Tab, with nothing targeted, starts on you (as the game's own left / right do). Off (the default): the nearest. |
+| `/xihq target padself on\|off` | The same for the controller's D-pad left / right. |
 | `/xihq target self on\|off` | Whether a left or right click in the world can land on your own character. Off (the default): it goes to whoever is behind you. The party list, F1 and `<me>` always target you. Also in Configuration, Windows. |
 | `/xihq cursor` | Puts the mouse cursor back when it's missing or blank. |
 | `/xihq cursor size [n\|auto]` | The mouse cursor's size: Auto sizes it with the HUD, `150` at 150% of that. Alone: the size now. Also in Configuration, Windows: Size, with **Game's cursor** to use the game's own instead (for cursor mods). |
@@ -94,6 +97,7 @@ These are the game's own commands. XI:HQ answers them for sets you've changed in
 | `/xihq report` | Opens the report for a game menu XI:HQ doesn't cover yet (with **Help find unsupported menus** on); with more than one waiting, the **Unsupported Menu Reporter** (also in the System menu). |
 | `/xihq menugap shots off` / `on` | No screenshots of unsupported menus this session (a full disk); the reports still come. |
 | `/xihq camtrace [seconds]` | Logs what the game does to the camera every frame. |
+| `/xihq perf [seconds]` | Times XI:HQ for 20 seconds (2 to 120): how long a frame takes, how much of it is XI:HQ's, and the parts that cost the most, in milliseconds a frame. A short summary in chat; every part, with its worst frame, in the debug log (written even with `/xihq debug` off). `/xihq perf stop` ends it early. For a low frame rate: stand where it's slow, then run it. |
 
 ## For development
 

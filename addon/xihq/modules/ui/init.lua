@@ -316,7 +316,7 @@ end
 function M.owns(id)
     if not M.S or not M.S.enabled then return false; end
     if id == 'menu' then return M.S.own_menu ~= false; end
-    if id == 'cycle' then return M.S.tab_target ~= false; end
+    if id == 'cycle' then return rawget(M.S, 'game_target') ~= true; end   -- "Use the game's targeting": Tab is the game's
     if id == 'confirm' then return rawget(M.S, 'confirm_target') == true; end   -- "Use Confirm keybind"
     return false;
 end
@@ -338,10 +338,10 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_trade' then if wm.isOpen('trade') then wm.close('trade'); else require('modules.ui.windows.trade').open(wm); end
     elseif id == 'menu' then wm.toggle('system');
     elseif id == 'input_mode' then require('modules.pad.wire').flipMode();
-    elseif id == 'cycle' then targeting.cycle(shift and -1 or 1, 'a');
-    elseif id == 'cycle_back' then if M.S.tab_target ~= false then targeting.cycle(-1, 'a'); end
-    elseif id == 'cycle_b' then if M.S.tab_target ~= false then targeting.cycle(shift and -1 or 1, 'b'); end
-    elseif id == 'cycle_b_back' then if M.S.tab_target ~= false then targeting.cycle(-1, 'b'); end
+    elseif id == 'cycle' then if rawget(M.S, 'game_target') ~= true then targeting.cycle(shift and -1 or 1, 'a', 'tab'); end
+    elseif id == 'cycle_back' then if rawget(M.S, 'game_target') ~= true then targeting.cycle(-1, 'a', 'tab'); end
+    elseif id == 'cycle_b' then if rawget(M.S, 'game_target') ~= true then targeting.cycle(shift and -1 or 1, 'b', 'tab'); end
+    elseif id == 'cycle_b_back' then if rawget(M.S, 'game_target') ~= true then targeting.cycle(-1, 'b', 'tab'); end
     elseif id == 'confirm' then require('modules.ui.interact').confirm();
     elseif id:match('^target_p%d$') then M.targetMember(tonumber(id:sub(-1)), targeting);
     else

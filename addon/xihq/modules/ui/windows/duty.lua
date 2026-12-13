@@ -90,12 +90,27 @@ local function wrapCut(text, width, size, most)
     return lines;
 end
 
+M.KEEP = 5;   -- seconds a layout is kept while nothing it's built from changes
+
+-- What a layout is built from, as one string: the scale, the journal's logs (journal.rev, and whose they are),
+-- the Duty List's choices and the typeface. Built again only when it changes, or after M.KEEP seconds: building
+-- reads every quest log and wraps the text, too much for every frame (1.5 ms a frame at 4 times a second).
+local function inputs(d)
+    local j = journal.S and rawget(journal.S, 'journal');
+    return table.concat({ tostring(theme.s), journal.rev or 0, tostring(journal.S), tostring(j and rawget(j, 'logs')),
+        tostring(rawget(d, 'details')), tostring(rawget(d, 'hide_finished')), tostring(rawget(d, 'story')),
+        tostring(rawget(d, 'area')), tostring(rawget(d, 'quests')), tostring(theme.xivFonts),
+        tostring(require('modules.ui.xivfont').ready) }, '|');
+end
+
 ---The layout, at the current scale: { mission = { story, count, entry }, area = { name, count, entries },
----h (1080p px) }. Nil when there's nothing to show. Kept a moment (height and draw each ask for it).
+---h (1080p px) }. Nil when there's nothing to show. Kept while nothing it's built from changes.
 function M.layout()
     local now = M.clock();
-    local det = rawget(journal.duty(), 'details') ~= false;   -- off: names only
-    if M.cache and M.cache.s == theme.s and M.cache.det == det and now - M.cache.at < 0.25 then return M.cache.out; end
+    local d = journal.duty();
+    local det = rawget(d, 'details') ~= false;   -- off: names only
+    local key = inputs(d);
+    if M.cache and M.cache.key == key and now - M.cache.at < M.KEEP then return M.cache.out; end
     local s = theme.s or 1;
     local textW = (M.W - 2 * M.PAD - 14) * s;
     local out = { h = M.PAD };
@@ -129,7 +144,7 @@ function M.layout()
     end
     if not out.mission and not out.area then out = nil; end
     if out then out.h = out.h + M.PAD - M.GAP; end
-    M.cache = { s = theme.s, det = det, at = now, out = out };
+    M.cache = { key = key, at = now, out = out };
     return out;
 end
 

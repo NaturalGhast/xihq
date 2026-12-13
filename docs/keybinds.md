@@ -25,8 +25,8 @@ The game's own controls (move, camera, zoom, walk, lock on, main menu) start on 
 | Arrow keys | Turn and tilt the camera |
 | , and . | Zoom in and out (the game's own) |
 | V | First person / third person (the game's own) |
-| Tab / Shift+Tab | Next / previous target on screen, nearest first. Monsters only to start (see [Tab filters](#tab-filters)) |
-| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous of everything targetable: monsters, NPCs, doors, ???, chests, crystals, players, party, pets |
+| Tab / Shift+Tab | The next target to the right / left on screen. With nothing targeted, the nearest. Monsters only to start (see [Tab filters](#tab-filters)) |
+| Ctrl+Tab / Ctrl+Shift+Tab | The same through everything targetable: monsters, NPCs, doors, ???, chests, crystals, players, party, pets |
 | F1 | Target yourself |
 | F2 to F6 | Target party members, in the party list's order |
 | F8 | Target nearest (the game's own) |
@@ -58,15 +58,46 @@ thing's options first, to pick from. **Shift+right-click** does the other.
 
 | | Interact | Menu |
 | --- | --- | --- |
-| Enemy | Attack (again: stop) | Attack, Check, wiki |
-| NPC | Talk. Auction Counter: the Auction House. Mining, Logging, Harvesting Point: the tool | Talk (or Mine...), Trade, wiki |
+| Enemy | Attack (again: stop) | Attack, Magic, Abilities, Items, Check, wiki |
+| NPC | Talk. Auction Counter: the Auction House. Mining, Logging, Harvesting Point: the tool | Talk (or Mine...), Trade, wiki; Magic, Abilities, Items while it fights beside you |
 | Door, gate, ???, chest, casket | Open / examine | Interact, Trade, wiki |
 | Mog House door | Open | Open |
-| Player, trust | Their menu (Tell, Trade, Check...) | The same |
-| Your pet | Its menu: Check, Retreat / Release (SMN), Heel / Leave (BST), Retrieve / Deactivate (PUP), Dismiss (DRG) | The same |
-| Yourself | Your menu (with **Click to target self** on) | The same |
+| Player, trust | Their menu (Magic, Abilities, Items, Tell, Trade, Check...) | The same |
+| Your pet | Its menu: Magic, Abilities, Items, Check, Retreat / Release (SMN), Heel / Leave (BST), Retrieve / Deactivate (PUP), Dismiss (DRG) | The same |
+| Yourself | Your menu (with **Right-click self for your menu** or **Click to target self** on): Magic, Abilities, Trust, Items, Check, and your party's Leave / Disband / Dismiss all trusts | The same |
 
 Players, trusts and pets have nothing to do at once, so both open their menu. The controller doesn't change.
+
+### Magic, Abilities and Items
+
+Every menu for someone in sight has **Magic**, **Abilities** and **Items**, like the game's own command menu.
+Each lists only what you can use on that one: an enemy gets Dia, Fire, Provoke, your weapon skills; a party
+member gets Cure, Protect, a Potion; your own menu gets what goes on you. One with nothing in it isn't shown.
+An NPC has them only while it fights beside you (engaged, or hurt), never a Home Point, door or shopkeeper.
+
+- **Magic**: White Magic, Black Magic, Summoning Magic, Ninjutsu, Songs, Blue Magic, Geomancy, then the
+  spells, with their MP.
+- **Abilities**: Job Abilities, Pet Commands, Weapon Skills.
+- **Items**: the usable items in your Inventory and Temporary Items, with how many you have.
+- **Trust** (your own menu): the Trusts you can call.
+
+**Right-click self for your menu** (Settings > Mouse > Clicks, off to start) lets a right-click land on you,
+for your own menu, while left clicks still go to whoever is behind you. **Click to target self** makes both
+land on you.
+
+Pick a category, then what to use: it targets that one and uses it. With only one category, its list opens
+at once. **< Back** (top left, over the list) goes up a menu. Long lists scroll with the wheel, or with the controller as you move
+down them.
+
+- **Search**: each of these menus has a Search field. Opened with the mouse, just type; Enter uses the first
+  match, Esc closes the menu. Typed in Magic (or Abilities), it searches every list under it: "cur" shows
+  Cure, Cura, Curaga, each with its kind.
+- **Sort by** (top right, over the list): click it to go to the next order: Category, Level, Name, MP, Element, Job for spells;
+  Category, Name, Cost, Element for abilities; Name, Count for items. The note on the right shows what
+  it's sorted by. The order is kept until you log out.
+- **Favorites**: right-click a spell, ability or item in a list (the controller's X) and pick **Favorite**.
+  It gets a gold star and comes first in every list and search, whatever the order. **Unfavorite** the
+  same way. Kept per character.
 
 A pet bar uses its own bar's slot keys (*Hotbar 3, slot 1* and so on, in the *Hotbars* group). The chat says
 which bar became your pet bar (hotbar 3, on Ctrl+1 to 0, when it was off); any other bar needs keys there. See [Pet bars](hotbars.md#pet-bars).
@@ -93,6 +124,18 @@ them under Configuration > Party & Targeting > Targeting.
   the second filter and Ctrl+Tab steps back through the first. Alt+Tab is usually Windows' own.
 - The keys are also under *Targeting*: **Switch target**, **Switch target back**, **Switch target (filter 2)**
   and **Switch target back (filter 2)**.
+
+## Targeting order
+
+Tab steps to the next target to the right of yours on screen, Shift+Tab to the left, and round again at the
+edge. Turn the camera and the order turns with it. Only what you can see counts: nothing on another floor,
+past a closed door, or behind a wall (where the server's zone collision files are installed).
+
+- **Tab starts on yourself** (off to start): with nothing targeted, Tab targets you first, as the game's own
+  left / right do. Off: the nearest. The controller has its own: **D-pad starts on yourself**.
+- **Use the game's targeting** (off to start): Tab, Shift+Tab and the controller's D-pad left / right are
+  the game's own, in its order. Clicking someone still targets them.
+- Both are under Configuration > Party & Targeting > Targeting, or `/xihq target game|tabself|padself on|off`.
 
 ## Common tasks
 

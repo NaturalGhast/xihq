@@ -55,7 +55,7 @@ game's camera.
 | **B** (Circle) | Back out of the top thing: a menu, the pad's cursor, the top window, the target. With nothing left, hide the mouse cursor (it's back when the mouse moves or clicks) |
 | **X** (Square) | Your target's menu, beside its name (X again closes it); with no target, the Map |
 | **Y** (Triangle) | Jump |
-| **D-pad left / right** | Previous / next target on screen, from Tab's filter (**Settings > Party & Targeting**), nearest first (doors last) |
+| **D-pad left / right** | The next target to the left / right on screen, from Tab's filter (**Settings > Party & Targeting**). With nothing targeted, the nearest, or you with **D-pad starts on yourself**. With **Use the game's targeting** on, the game's own left / right |
 | **L1 + D-pad left / right** | The same from the second filter (the one Ctrl+Tab uses) |
 | **D-pad up / down** | Previous / next party member |
 | **L1** (tap) | Auto-run (First person / third: on no button to start). The left stick left / right steers it; up or down stops it |

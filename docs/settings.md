@@ -51,7 +51,7 @@ Your settings carry over from older versions as they were. The `/xihq` commands 
 | Page | Settings |
 | --- | --- |
 | Keybinds | Use these keys, the layout to start from (`/xihq keys wow\|game`), turn speed, jumping with the /jump emote (`/xihq jump emote`), every key (Primary and Secondary). See [Keybinds](keybinds.md). |
-| Mouse & Cursor | Click someone to target them, hover cursors (`/xihq cursor hover`), click to target self (`/xihq target self`), the cursor's size (`/xihq cursor size`), the game's cursor (for cursor mods). With the game's cursor on and hover cursors off, the cursor is always the game's own. |
+| Mouse & Cursor | Click someone to target them, hover cursors (`/xihq cursor hover`), click to target self (`/xihq target self`), right-click self for your menu (left clicks still pass through you), the cursor's size (`/xihq cursor size`), the game's cursor (for cursor mods). With the game's cursor on and hover cursors off, the cursor is always the game's own. |
 | Camera | Mouselook (`/xihq camera on\|off`) and its buttons, the camera in battle and in dialogues. See [Camera and jump](camera-and-jump.md). |
 | Camera Feel | Sensitivity, inverting, the lowest and highest angles, zoom, camera height. |
 
@@ -76,7 +76,7 @@ Controller mode, the pad's layout, the cross hotbar and each button.
 
 | Page | Settings |
 | --- | --- |
-| Targeting | Tab cycling targets and its two filters (what Tab and Ctrl+Tab go through, the second's key: see [Tab filters](keybinds.md#tab-filters)), **Use Confirm keybind** (Enter acts on your target), **Right-click behavior** (Interact: acts at once; Menu: its options first; Shift+right-click: the other), only your status effects on the target, the target arrow and ring (`/xihq targetmark`). |
+| Targeting | **Use the game's targeting** (Tab and the D-pad's left / right: the game's own), **Tab starts on yourself** and **D-pad starts on yourself** (see [Targeting order](keybinds.md#targeting-order)), Tab's two filters (what Tab and Ctrl+Tab go through, the second's key: see [Tab filters](keybinds.md#tab-filters)), **Use Confirm keybind** (Enter acts on your target), **Right-click behavior** (Interact: acts at once; Menu: its options first; Shift+right-click: the other), only your status effects on the target, the target arrow and ring (`/xihq targetmark`). |
 | Party List | Shown or hidden (the same as On Screen), pets, solo with a pet, how names are shown, only your status effects. See [Party list](party-list.md). |
 | Names | Your name over your head; others' names in cutscenes. |
 

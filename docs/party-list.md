@@ -40,10 +40,13 @@ never shows while XI:HQ is on.
 
 **Party actions**
 Right-click a row:
-- **Yourself**: Leave party, Disband (when you lead), Dismiss all trusts.
-- **A member**: Send tell, Trade, View bazaar, Check, Follow, Assist, and Promote to leader and Kick
-  from party when you lead.
-- **A trust**: Check, Follow, Assist, Dismiss.
+- **Yourself**: Magic, Abilities, Items, Leave party, Disband (when you lead), Dismiss all trusts.
+- **A member**: Magic, Abilities, Items, Send tell, Trade, View bazaar, Check, Follow, Assist, and
+  Promote to leader and Kick from party when you lead.
+- **A trust**: Magic, Abilities, Items, Check, Follow, Assist, Dismiss.
+- **Magic**, **Abilities** and **Items** list what you can cast or use on that one, by category (Cure,
+  Protect, a Potion...). Shown only for someone in your zone and in sight. See
+  [Magic, Abilities and Items](keybinds.md#magic-abilities-and-items).
 
 **Move, size, show or hide it**
 - Move and size it in [HUD Layout](hud-layout.md).
@@ -67,8 +70,8 @@ trusts from its **Trusts** page (**Duty**, **Trust** on the Main Menu opens that
 ## Tips
 
 - If a status is missing, `/xihq statuscheck` lists the effects XI:HQ sees on you and your party.
-- The target bar has the same kind of right-click menu: Attack or Check for enemies, Talk or Trade for
-  NPCs.
+- The target bar has the same kind of right-click menu: Attack, Magic, Abilities, Items or Check for
+  enemies, Talk or Trade for NPCs.
 
 ## Limits
 

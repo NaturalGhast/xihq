@@ -1,12 +1,23 @@
 --[[
 * XIHQ - pictures for ImGui: PNG files and the game's own item icons, made into Direct3D textures once and
 * kept. (The same Direct3D call hcicons and craftzilla use.)
+*
+* Each texture is a managed one: it keeps a copy in the game's own (32-bit) memory. So each is asked of
+* lib/memwatch first (M.room): refused (zoning, the game low on memory), the picture is left out for now and
+* asked for again a few seconds later (false meanwhile, not kept as failed). While memory is tight a big picture
+* (M.HALF_FROM) is made at half its size (its UVs stay the same), and big ones not drawn for a while are let go
+* (memwatch's shedders); asked for again, they are made again (only memwatch.FLOOR refuses those).
 --]]
 
 local ffi = require('ffi');
 local okD3d, d3d8 = pcall(require, 'd3d8');
 
-local M = { files = {}, items = {}, told = false };
+local M = { files = {}, items = {}, told = false, had = {}, wait = {} };
+local mw = require('lib.memwatch');
+
+M.LOW_RETRY = 5;          -- seconds before a picture refused for memory is asked for again
+M.HALF_FROM = 8 * 1024;   -- KB: a picture this big or more is made at half size while memory is tight
+M.IDLE = { zone = 10, low = 2, tight = 60 };   -- seconds undrawn before a big picture is let go, by why
 
 M.sys = {
     log = function (fmt, ...) pcall(function (...) require('lib.safemode').log(fmt, ...); end, ...); end,
@@ -46,11 +57,41 @@ M.FILTER_SMOOTH = 4;   -- D3DX_FILTER_TRIANGLE: the picture scaled to fill the t
 ---A texture from image bytes. Sizes must already be powers of two for an exact copy (the importer pads them).
 ---dim: the texture's width and height (the picture scaled to it; give a filter), else the picture's own.
 ---dimH: its height, when not dim.
+local function p2(v) local n = 1; while n < v do n = n * 2; end return n; end
+
+---The width and height of a PNG or DDS file's picture, and bytes a pixel (nil when it is neither: a bitmap).
+function M.dims(data, size)
+    if type(data) ~= 'string' or #data < 24 then return nil; end
+    local function be(i) local a, b, c, d = data:byte(i, i + 3); return ((a * 256 + b) * 256 + c) * 256 + d; end
+    local function le(i) local a, b, c, d = data:byte(i, i + 3); return ((d * 256 + c) * 256 + b) * 256 + a; end
+    if data:sub(1, 8) == '\137PNG\r\n\26\n' then return be(17), be(21), 4; end
+    if data:sub(1, 4) == 'DDS ' and #data >= 88 then
+        local fourcc = data:sub(85, 88);
+        return le(17), le(13), (fourcc == 'DXT1' and 0.5) or ((fourcc == 'DXT3' or fourcc == 'DXT5') and 1) or 4;
+    end
+    return nil;
+end
+
+---KB the texture of a picture takes in the game's memory (its managed copy); dim / dimH as fromMemory takes them.
+function M.estimate(data, size, dim, dimH)
+    local w, h, bpp = M.dims(data, size);
+    if dim then w, h, bpp = dim, dimH or dim, 4; end
+    if not w or not h then return math.max(4, (tonumber(size) or 0) * 4 / 1024); end   -- (a bitmap: about that)
+    return p2(w) * p2(h) * (bpp or 4) / 1024;
+end
+
+M.label, M.again = nil, nil;   -- the next picture: what it is (memwatch's log); made before and let go
+
 local function fromMemory(data, size, colorKey, filter, dim, dimH)
     if not okD3d then tell("no d3d8 library"); return nil; end
     if data == nil or size == nil or size <= 0 then return nil; end
     local dev = findDevice();
     if dev == nil then tell('no Direct3D device from Ashita'); return nil; end
+    -- the game's memory first: a texture it has no room for is a crash it can't take. (One made before and let
+    -- go is asked for as a small one: whoever drew it counts on it.)
+    local kb = M.estimate(data, size, dim, dimH);
+    local roomOk, why = mw.room(M.again and math.min(kb, mw.BIG - 1) or kb, M.label or 'a picture');
+    if not roomOk then return nil, 'memory: ' .. tostring(why); end
     local raw = ffi.new('IDirect3DTexture8*[1]');
     local ok, result = pcall(ffi.C.D3DXCreateTextureFromFileInMemoryEx, ffi.cast('IDirect3DDevice8*', dev), data, size,
         dim or 0xFFFFFFFF, dimH or dim or 0xFFFFFFFF, 1, 0, ffi.C.D3DFMT_A8R8G8B8, ffi.C.D3DPOOL_MANAGED,
@@ -62,8 +103,11 @@ local function fromMemory(data, size, colorKey, filter, dim, dimH)
         return nil, why;
     end
     local image = d3d8.gc_safe_release(ffi.cast('IDirect3DTexture8*', raw[0]));
-    return { image = image, ptr = tonumber(ffi.cast('uint32_t', image)) };
+    return { image = image, ptr = tonumber(ffi.cast('uint32_t', image)), kb = kb };
 end
+
+---Whether fromMemory's why says memory refused it (ask again later; not a failure).
+function M.refused(why) return type(why) == 'string' and why:sub(1, 7) == 'memory:'; end
 
 M.fromMemory = fromMemory;
 
@@ -109,23 +153,95 @@ function M.retire(list)
     end
 end
 
----A PNG file as a texture (false when it can't be loaded; tried once).
+-- A picture's bytes made into a texture as memory allows: at half size while tight when it is big (a power of
+-- two each way, so its UVs stay the same). Returns the texture, or nil and why.
+local function make(data, key)
+    local w, h = M.dims(data, #data);
+    local full = M.estimate(data, #data);
+    M.label, M.again = key, M.had[key] == true;
+    local t, why;
+    if w and h and full >= M.HALF_FROM and mw.level() ~= 'ok' and w >= 2 and h >= 2 and p2(w) == w and p2(h) == h then
+        t, why = M.fromMemory(data, #data, 0, M.FILTER_SMOOTH, w / 2, h / 2);
+        if t then t.half = true; end
+    else
+        t, why = M.fromMemory(data, #data);
+    end
+    M.label, M.again = nil, nil;
+    return t, why;
+end
+
+-- Refused for memory: false for now, asked for again later (memwatch.later: LOW_RETRY seconds, longer each time
+-- it is refused again, sooner once the game has more free); not kept as failed.
+local function waiting(key)
+    return mw.waiting(M.wait[key], M.clock());
+end
+
+local function hold(key, t, why)
+    if not t and M.refused(why) then
+        local w = mw.later(M.wait[key], M.clock(), tostring(why):match('^memory: (%a+)'));
+        if w.n <= 1 and w.at > M.clock() + 1 then w.at = M.clock() + M.LOW_RETRY; end
+        M.wait[key] = w;
+        return false;
+    end
+    M.wait[key] = nil;
+    if t then t.used = mw.frameAt; end
+    return t or false;
+end
+
+---A PNG file as a texture (false when it can't be loaded, tried once; refused for memory, tried again later).
 function M.file(path)
     prune();
     local t = M.files[path];
-    if t ~= nil then return t; end
-    if not ready() then return false; end
+    if t ~= nil then
+        if t then t.used = mw.frameAt; end
+        return t;
+    end
+    if waiting(path) or not ready() then return false; end
+    local why;
     t = false;
     local f = io.open(path, 'rb');
     if f then
         local data = f:read('*a');
         f:close();
-        if data and #data > 0 then t = M.fromMemory(data, #data) or false; end
+        if data and #data > 0 then t, why = make(data, path); end
     end
+    t = hold(path, t, why);
+    if not t and M.refused(why) then return false; end
     if t then t.path = path; end
     M.files[path] = t;
     return t;
 end
+
+---Lets go of big textures not drawn for M.IDLE[why] seconds (memwatch's shedder); made again when asked for.
+---Held a few seconds more (M.retire): a draw list may still use them. Returns how many went.
+function M.shed(why)
+    local idle = M.IDLE[why] or M.IDLE.tight;
+    local now = mw.frameAt or 0;
+    local old = {};
+    for path, t in pairs(M.files) do
+        if t and (t.kb or 0) >= mw.BIG and now - (t.used or now) >= idle then
+            old[#old + 1] = t;
+            M.files[path] = nil;
+            M.had[path] = true;
+        end
+    end
+    if #old > 0 then
+        M.retire(old);
+        M.sys.log('Pictures: %d not drawn lately let go (%s).', #old, tostring(why));
+    end
+    return #old;
+end
+
+---KB the pictures hold now (/xihq mem).
+function M.held()
+    local kb = 0;
+    for _, t in pairs(M.files) do if t then kb = kb + (t.kb or 0); end end
+    for _, t in pairs(M.items) do if t then kb = kb + (t.kb or 0); end end
+    return kb;
+end
+
+mw.shedders.pictures = function (why) return M.shed(why); end
+mw.holders.pictures = function () return M.held(); end
 
 ---Makes a texture's pixels white, keeping their alpha (Direct3D 8: a managed A8R8G8B8 texture, locked).
 M.whitenTexture = function (image)
@@ -152,16 +268,27 @@ function M.white(tex)
     if not tex or not tex.path then return false; end
     local key = tex.path .. '|white';
     local t = M.files[key];
-    if t ~= nil then return t; end
-    if not ready() then return false; end
+    if t ~= nil then
+        if t then t.used = mw.frameAt; end
+        return t;
+    end
+    if waiting(key) or not ready() then return false; end
     t = false;
+    local why;
     local f = io.open(tex.path, 'rb');
     if f then
         local data = f:read('*a');
         f:close();
-        local w = data and #data > 0 and M.fromMemory(data, #data) or nil;
+        local w;
+        if data and #data > 0 then
+            M.label, M.again = key, M.had[key] == true;
+            w, why = M.fromMemory(data, #data);
+            M.label, M.again = nil, nil;
+        end
         if w and M.whitenTexture(w.image) then t = w; end
     end
+    t = hold(key, t, why);
+    if not t and M.refused(why) then return false; end
     M.files[key] = t;
     return t;
 end
@@ -185,13 +312,16 @@ function M.item(id)
     if not id or id == 0 or id == 65535 then return false; end
     local t = M.items[id];
     if t ~= nil then return t; end
-    if not ready() then return false; end
+    if waiting(id) or not ready() then return false; end
     t = false;
+    local why;
     local item = AshitaCore:GetResourceManager():GetItemById(id);
     if item and item.Bitmap and item.ImageSize and item.ImageSize > 0 then
         -- item icons are 32x32 bitmaps whose black is see-through
-        t = M.fromMemory(item.Bitmap, item.ImageSize, 0xFF000000, 3) or false;
+        t, why = M.fromMemory(item.Bitmap, item.ImageSize, 0xFF000000, 3);
     end
+    t = hold(id, t, why);
+    if not t and M.refused(why) then return false; end
     M.items[id] = t;
     return t;
 end

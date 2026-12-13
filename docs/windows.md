@@ -137,7 +137,8 @@ The rest of the game's HUD goes too while XI:HQ is on:
 - its **connection icon**: the server runs on your PC; if it stops, the game says so in its own box.
 - its **command menu**, in any form (Chat / Magic / ... with nothing targeted, Attack / Check on a target,
   Switch Target ... Disengage while you fight): never drawn, and closed as it comes up. The hotbars,
-  right-click and XI:HQ's menus do all of it. A left click on empty ground and an Enter with nothing
+  right-click and XI:HQ's menus do all of it; a right-click menu has its Magic, Abilities and Items (see
+  [Magic, Abilities and Items](keybinds.md#magic-abilities-and-items)). A left click on empty ground and an Enter with nothing
   targeted no longer reach the game at all.
 - its **K.O.** window: XI:HQ's box near the top shows the time left to be raised (from when you fell; not
   shown if XI:HQ was loaded after) and **Return to Home Point**, which asks first. A Raise or Tractor
@@ -179,8 +180,9 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
 - **Right-click** acts: talk to an NPC, attack an enemy (again to stop), open a door, a player's menu
   (tell, trade, bazaar, check, follow, assist, invite). Gathering points get their tool traded when it's
   in your Inventory.
-- **Tab** cycles targets on screen, nearest first: monsters to start. **Ctrl+Tab** cycles everything
-  targetable: NPCs, doors, ???, chests, players, party, pets, monsters. Add **Shift** to go back. What each
+- **Tab** steps to the next target to the right on screen (with nothing targeted, the nearest): monsters
+  to start (see [Targeting order](keybinds.md#targeting-order)). **Ctrl+Tab** cycles everything
+  targetable: NPCs, doors, ???, chests, players, party, pets, monsters. Add **Shift** to go left. What each
   goes through, and the key held for the second, are settings: see [Tab filters](keybinds.md#tab-filters).
 - **F1** targets you, **F2** to **F6** your party, in the party list's order.
 - **Target markers**: an arrow over your target's head and a ring on the ground round it, blue for anyone
@@ -191,8 +193,8 @@ Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn s
   tails and wings included. Anyone in front of your target, you too, hides the markers they cover, by the
   outline of their pose. The lock ring fades out while most of its target is hidden. On a creature it
   goes round the body, not the wings, and on one that hovers, from its belly up.
-- **What a click lands on** is sized from the same bones, so a Wyvern, a Moogle or a large monster is
-  clicked where it's drawn.
+- **What a click lands on**: a box by kind, a monster's from its size. A right-click on a body bigger than
+  its box, a door or a gate goes to the game, which picks what's there.
 - **Enter** opens chat, or confirms on an open menu. With **Use Confirm keybind** on, Enter on a target acts
   on it as a right-click does. See [Key binds](keybinds.md#confirm-key).
 - **Esc** closes a game menu first, then XI:HQ's window on top, then drops your target. Fighting or locked on, the same Esc disengages and drops the lock first.

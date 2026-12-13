@@ -16,11 +16,15 @@
 *   right-click a trust       a menu: Check, Follow, Assist, Dismiss
 *   right-click a pet         a menu: Check; your own: its job's Retreat / Heel / Retrieve and Release / Leave /
 *                             Deactivate / Dismiss
-*   right-click yourself      your own menu (with click-to-target-self on); on the party list: the same
+*   right-click yourself      your own menu (with Right-click self for your menu, ui.rclick_self, or Click to
+*                             target self on: M.rightSelf); on the party list: the same
 *   right-click the party list or the target bar: the menu for that one (M.menu), enemies and NPCs too
 *
 * Menu: the menu for anyone (M.openMenuAt). An NPC's starts with what Interact would do (Talk, Interact, Mine...),
 * an enemy's with Attack; one only the game's pick finds gets its menu once targeted; a Mog House's door, Open.
+* Every menu for someone in sight (an NPC only while it fights beside you: M.alliedNpc; never a Home Point or a
+* door) has Magic, Abilities and Items: what you can use on them, by category, drilled
+* down (modules/ui/rclickacts; the game's command menu had them, and XIHQ never shows that menu).
 *
 *   drop an item on an NPC    the Trade window, with the item offered
 *   Confirm (Enter)            with "Use Confirm keybind" on: acts on the target as an Interact right-click does
@@ -78,6 +82,18 @@ function M.kind(idx)
     end
     if bit.band(spawn, SPAWN_PC) ~= 0 then return 'player'; end
     return 'npc';
+end
+
+---Whether an NPC fights beside you (a mission's ally): a person, not a thing (a Home Point, a door, a ???: see
+---M.hoverKind), engaged or hurt. Shopkeepers and Home Points never are; an ally before its fight isn't either.
+function M.alliedNpc(idx)
+    if not idx or idx == 0 or M.hoverKind(idx) ~= 'talk' then return false; end
+    local ent = mm():GetEntity();
+    local okS, status = pcall(function () return ent:GetStatus(idx); end);
+    if okS and tonumber(status) == 1 then return true; end   -- 1: engaged
+    local okH, hpp = pcall(function () return ent:GetHPPercent(idx); end);
+    hpp = okH and tonumber(hpp) or 100;
+    return hpp > 0 and hpp < 100;
 end
 
 ---Whether you're attacking that one now.
@@ -243,7 +259,29 @@ function M.menuFor(idx, kind, n)
     end
     local list = {};
     local function add(label, fn) list[#list + 1] = { label, fn }; end
+    -- Magic, Abilities, Items: what you can use on them (modules/ui/rclickacts), in sight only
+    local function acts()
+        if not here then return; end
+        local ok, rows = pcall(function ()
+            local party = mem and 'party' or nil;
+            if not party and kind == 'player' then
+                for _, a in ipairs(game.alliance()) do
+                    for _, p in ipairs(a.members) do if p.name == n then party = 'ally'; end end
+                end
+            end
+            local as = kind;
+            if kind == 'npc' then as = M.alliedNpc(idx) and 'allied' or 'npc'; end
+            return require('modules.ui.rclickacts').rows(as, party, function (cmd)
+                if kind == 'self' then run(cmd); return; end
+                targeting().set(idx);
+                after(0.08, function () if targeting().current() == idx then run(cmd); end end);
+            end);
+        end);
+        if not ok then debug.log('interact: Magic / Abilities / Items: %s', tostring(rows)); return; end
+        for _, r in ipairs(rows) do list[#list + 1] = r; end
+    end
     if kind == 'self' then
+        acts();
         local trusts, people = 0, 0;
         for _, p in ipairs(party) do
             if p.slot ~= 0 then
@@ -261,6 +299,7 @@ function M.menuFor(idx, kind, n)
     end
     if kind == 'enemy' then
         add(M.attacking(idx) and 'Stop attacking' or 'Attack', function () M.toggleAttack(idx); end);
+        acts();
         add('Check', onTarget('/check <t>'));
         list[#list + 1] = require('lib.wiki').menuItem(n, 'mob');
         return list, n;
@@ -276,6 +315,7 @@ function M.menuFor(idx, kind, n)
         else
             add(M.hoverKind(idx) == 'interact' and 'Interact' or 'Talk', function () M.talk(idx); end);
         end
+        acts();   -- (only an NPC fighting beside you: M.alliedNpc)
         if M.wm and M.wm.defs and M.wm.defs.auction and n:find('Auction Counter', 1, true)
             and require('modules.ui.auction').available() then
             -- (the live game: XIHQ browses through the game's menu, so the counter is talked to)
@@ -289,6 +329,7 @@ function M.menuFor(idx, kind, n)
         list[#list + 1] = require('lib.wiki').menuItem(n, 'npc');
         return list, n;
     end
+    if kind == 'player' or kind == 'trust' or kind == 'pet' then acts(); end
     if kind == 'player' then
         add('Send tell', function ()
             local ok, chat = pcall(require, 'modules.chat.init');
@@ -492,6 +533,9 @@ end
 
 -- seams (set by XIHQ): the setting ('interact' or 'menu'), and whether Shift is held (the other one)
 M.mode = function () return 'interact'; end
+-- ui.rclick_self: a right-click on yourself opens your menu even with Click to target self off (left clicks then
+-- still go to whoever is behind you)
+M.rightSelf = function () return false; end
 M.shiftHeld = function ()
     -- the game's keyboard state as XIHQ's keys last read it (a test drive's held keys too), or Windows'
     local k = package.loaded['modules.keys.init'];
@@ -543,7 +587,8 @@ function M.onRightClick(x, y)
     debug.log('interact: right click at %s,%s (%s)', tostring(x), tostring(y),
         M.enabled and mode or 'off: click targeting is off');
     if not M.enabled then return false; end
-    local ok, idx = pcall(function () return targeting().at(x, y); end);
+    local okR, withSelf = pcall(M.rightSelf);   -- (Right-click self for your menu: you count, left clicks or not)
+    local ok, idx = pcall(function () return targeting().at(x, y, nil, nil, okR and withSelf == true); end);
     if not ok then debug.log('interact: %s', tostring(idx)); return false; end
     if not idx then
         -- a door near (its box missed): opened as one XIHQ sees; else the game picks

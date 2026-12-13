@@ -49,6 +49,18 @@ local function measured(d, f, mem, before, ...)
 end
 
 M.mem = nil;   -- lib/memwatch (set by xihq.lua): each tracked call's growth of the heap
+M.perf = nil;  -- lib/perf (set by xihq.lua): /xihq perf times each tracked call while it runs
+
+-- (M.perf on) as measured, and the call's time and memory told to lib/perf
+local function timed(d, f, perf, mem, t0, k0, ...)
+    depth = d - 1;
+    raw(perf.leave, f, t0, k0);
+    if mem and k0 then
+        local okN, now = raw(mem.count);
+        if okN and now and now - k0 >= mem.JUMP then raw(mem.grew, M.where(f), now - k0); end
+    end
+    return ...;
+end
 
 ---pcall, tracked: the chain of parts being run, left as it was if a crash ends them.
 function M.pcall(f, ...)
@@ -56,6 +68,11 @@ function M.pcall(f, ...)
     local d = depth + 1;
     depth = d;
     stack[d] = f;
+    local perf = M.perf;
+    if perf and perf.timing then
+        local okE, t0, k0 = raw(perf.enter);
+        if okE then return timed(d, f, perf, M.mem, t0, k0, raw(f, ...)); end
+    end
     local mem = M.mem;
     if mem then
         local okB, before = raw(mem.count);

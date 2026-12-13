@@ -52,6 +52,7 @@ pcall(ffi.cdef, [[
     int xs_occlude(const xihq_scene_probe* p, int n);
     int xs_occluded(xihq_scene_seen* out, int max, uint32_t* serial);
     void xs_occstats(xihq_scene_occstats* out);
+    int xs_occbpp(void);
 ]]);
 
 pcall(ffi.cdef, [[
@@ -144,6 +145,7 @@ function M.check()
     lastCheck = now;
     local st = M.stats();
     if not st then return fail('no counts'); end
+    M.vpW, M.vpH = st.vpW, st.vpH;
     if st.hook ~= 1 then return fail(text() ~= '' and text() or ('hook ' .. tostring(st.hook))); end
     if st.faults > 0 then return fail('a fault while drawing'); end
     if st.calls > lastCalls then
@@ -191,10 +193,55 @@ local function occStop(why)
     M.sys.log('Balloon depth off: %s. Balloons are hidden by the zone mesh instead.', why);
 end
 
+-- The DLL reads the depth through a lockable target as big as the game's depth buffer, in the game's own memory:
+-- at 4096 x 4096 32 MB (16-bit; xs_occbpp says), 64 MB from a DLL before that or where 16-bit isn't taken. It is made when points are first handed over and let go 10 s (OCC_HELD) after the last.
+-- So lib/memwatch is asked before it is made, and while the game is low on memory none are handed over (it goes);
+-- meanwhile balloons are hidden by the mesh as before. Asked again OCC_RETRY seconds after a refusal.
+M.OCC_HELD = 10;
+M.OCC_RETRY = 10;
+M.mem = function () return require('lib.memwatch'); end
+local occHandedAt, occWaitUntil;
+
+---Bytes a pixel the depth's target takes: the DLL's word (xs_occbpp), else 4 (a DLL from before it).
+function M.occBpp()
+    local f = occFn('xs_occbpp');
+    if not f then return 4; end
+    local ok, n = pcall(f);
+    n = ok and tonumber(n) or nil;
+    return (n == 2 or n == 4) and n or 4;
+end
+
+---KB the depth's target takes (its width x height, from the scene pass's viewport, x M.occBpp()), or nil when not
+---known.
+function M.occCost()
+    local w, h = tonumber(M.vpW) or 0, tonumber(M.vpH) or 0;
+    if w <= 0 or h <= 0 then return nil; end
+    return w * h * M.occBpp() / 1024;
+end
+
+-- Whether points may be handed over now (the target there already, or room for it).
+local function occRoom(n)
+    local now = M.sys.now();
+    local okM, mw = pcall(M.mem);
+    if not okM or not mw then return true; end
+    local held = occHandedAt ~= nil and now - occHandedAt < M.OCC_HELD;
+    if held then
+        if n > 0 and mw.level() == 'low' then occHandedAt, occWaitUntil = nil, now + M.OCC_RETRY; return false; end
+        return true;
+    end
+    if n == 0 then return true; end
+    if occWaitUntil and now < occWaitUntil then return false; end
+    local kb = M.occCost();
+    if kb and not mw.room(kb, 'the balloon depth') then occWaitUntil = now + M.OCC_RETRY; return false; end
+    occWaitUntil = nil;
+    return true;
+end
+
 ---This frame's probe points: list of { key, actor, ax, ay, az (a model's place, Direct3D's order: x, height,
 ---north), ox, oy, oz (the point, from there) }. False when the depth can't be asked.
 function M.occlude(list)
     if M.occOff or not M.usable() or not M.lib then return false; end
+    if not occRoom(math.min(#list, M.OCC_MAX)) then return false; end
     local occ, seen = occFn('xs_occlude'), occFn('xs_occluded');
     if not occ or not seen then occStop('the DLL loaded is older (restart the game)'); return false; end
     local n = math.min(#list, M.OCC_MAX);
@@ -206,6 +253,7 @@ function M.occlude(list)
     end
     local ok, r = pcall(occ, occProbes, n);
     if not ok then occStop('a call failed'); return false; end
+    if n > 0 and r >= 0 then occHandedAt = M.sys.now(); end
     if r < 0 then
         local st = occStats();
         occStop(st and ((M.OCC_STEPS[st.failStep] or ('step ' .. st.failStep)) .. (' (hr %08X)'):format(st.lastHr))
@@ -305,6 +353,22 @@ function M.vert(x, y, z, c, u, v)
 end
 
 ---Hands the frame over (nothing handed: nothing drawn).
+---Nothing handed over from now: the DLL draws a hand-over in the scene passes after it, and through a zone change
+---(no scene draws while it loads) the last one would wait, its textures' pointers with it, for the first draws in the
+---new zone, by which time lib/memwatch's shed may have let those textures go. So a zone change clears it.
+function M.clear()
+    if not M.lib or (M.state ~= 'on' and M.state ~= 'starting') then return 0; end
+    pcall(M.lib.xs_submit, nil, 0, nil, 0);
+    return 0;
+end
+
+do
+    local okM, mw = pcall(require, 'lib.memwatch');
+    if okM and mw and mw.shedders then
+        mw.shedders.scene = function (why) if why == 'zone' then return M.clear(); end return 0; end
+    end
+end
+
 function M.commit()
     if M.state ~= 'on' and M.state ~= 'starting' then return; end
     if not verts then M.begin(); end
