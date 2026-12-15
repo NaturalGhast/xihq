@@ -118,9 +118,11 @@ end
 -- Seam (XIHQ: camera mode on). Off, the lock is the game's own: nothing pressed, nothing kept.
 M.allowed = function () return true; end
 
----Turns the lock on or off (XIHQ's key, /xihq camfeel lock). want: true / false; nil toggles.
+---Turns the lock on or off (XIHQ's key, /xihq camfeel lock). want: true / false; nil toggles (the key).
+---The key with nothing targeted is the game's own: its lock key pressed for it (with no target, /heal).
 function M.set(want)
     if not M.allowed() then return; end
+    local key = want == nil;
     if want == nil then want = not M.on; end
     local locked, any = M.locked();
     local tgt = M.sys.target();
@@ -132,7 +134,15 @@ function M.set(want)
         M.sys.say('Lock off.');
         return;
     end
-    if tgt == 0 then M.sys.say('Nothing targeted to lock on.'); return; end
+    if tgt == 0 then
+        if key then
+            M.sys.press();
+            debug.log('lock: the key with nothing targeted: the game\'s (heal)');
+        else
+            M.sys.say('Nothing targeted to lock on.');
+        end
+        return;
+    end
     M.on, M.target, redo = true, tgt, nil;
     if not locked then
         origin, freshTarget = 'fresh', tgt;

@@ -33,10 +33,11 @@ Your settings carry over from older versions as they were. The `/xihq` commands 
 | --- | --- |
 | Size | Base size and default size, sizes for every HUD element, Open HUD Layout. See [HUD Layout and scaling](hud-layout.md). |
 | XIV Look | XIV's look and typefaces, the theme, Import, the XIV folder, your own themes. See [The XIV look](xiv-look.md). |
-| On Screen | The game's own HUD, hiding in events, each HUD element shown or hidden (bars, buffs, party list, EXP bar, Duty List, Treasure Pool, minimap, main menu, gil, chat, hotbars), the tick timers. |
+| On Screen | The game's own HUD, hiding in events, each HUD element shown or hidden (bars, buffs, party list, EXP bar, Duty Tracker, Treasure Pool, gains, minimap, main menu, gil, chat, hotbars), the tick timers. |
 | Bags | Items shown as a grid or a list, Hide equipped, Auto-stack. See [Windows](windows.md#windows-on-keys). |
 | Shops & Trade | Shops, the Auction House and trading in XI:HQ's windows; the Treasure Pool shown or hidden, and opening on a drop. See [Trading, shops and the auction house](trading-shops-auction.md). |
 | Zone Changes | The fade, and the zone name while loading and how long it stays (`/xihq zone`). |
+| Gains | Pop-ups on the screen for what you get: items, gil, EXP, limit and capacity points, levels, merit and job points. Each kind on or off, how long they stay, and Show to try them (`/xihq gains`). Placed in HUD Layout. |
 
 ## Hotbars
 
@@ -80,10 +81,10 @@ Controller mode, the pad's layout, the cross hotbar and each button.
 | Party List | Shown or hidden (the same as On Screen), pets, solo with a pet, how names are shown, only your status effects. See [Party list](party-list.md). |
 | Names | Your name over your head; others' names in cutscenes. |
 
-## Quests & Duty List
+## Quests & Duty Tracker
 
-The Duty List shown or hidden (the same as On Screen), how many quests it shows (0 to 5), and its details (off: names only). See
-[Windows](windows.md#the-duty-list).
+The Duty Tracker shown or hidden (the same as On Screen), how many quests it shows (0 to 5), and its details (off: names only). See
+[Windows](windows.md#the-duty-tracker).
 
 ## Wiki & Help
 

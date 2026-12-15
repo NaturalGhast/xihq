@@ -56,6 +56,11 @@ end
 local function draw(win)
     local it = M.it;
     if not it then return; end
+    if not M.waiting then   -- the slot read again each frame: another item there now (or none) closes this
+        local now = move.live(it);
+        if not now then close(); return; end
+        if now ~= it then it = now; M.it = now; end
+    end
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
     local x, y, w = win.x, win.y, win.w;

@@ -285,11 +285,28 @@ local function budget(now)
     end
 end
 
+-- Lua's collector starts a cycle once the heap has grown to PAUSE% of what it kept after the last one: at
+-- LuaJIT's 200 the heap (and the game's address space it takes) runs up to twice XIHQ's live data. While the
+-- game is short of memory it starts sooner: a smaller heap at the cost of more collecting (a cycle was about
+-- 7 ms, about 20 a minute at 200: 150 about twice as many, 120 five times).
+M.PAUSE = { ok = 200, tight = 150, low = 120 };
+M.pauseNow = nil;
+M.sys.setpause = function (p) return collectgarbage('setpause', p); end
+local function pace()
+    local level = M.level();
+    local want = M.PAUSE[level] or 200;
+    if want == M.pauseNow then return; end
+    M.pauseNow = want;
+    M.sys.setpause(want);
+    pcall(M.sys.log, 'memory: Lua collects when its heap reaches %d%% of what it kept (the game process %s)', want, level);
+end
+
 ---d3d_present starting: nil, or 'full' when XIHQ must stop now (past HARD after a full collection).
 function M.frame()
     if M.full then return 'full'; end
     M.frameAt = M.sys.now();   -- (modules/ui/gfx: when each picture was last drawn)
     pcall(lookSpace, M.frameAt);
+    pcall(pace);
     pcall(budget, M.frameAt);
     local kb = M.count();
     if not kb then return nil; end
@@ -376,6 +393,7 @@ function M.clear()
     M.spaceLow, M.spaceTold, M.spaceAt, M.oomAt = nil, nil, nil, nil;
     M.spaceFree, M.spaceTotal, M.limitTold, M.largestAt, M.largestKb = nil, nil, nil, nil, nil;
     M.settleUntil, M.wasZoning, M.shedAt, M.collectAt, M.refused, M.told, M.said = nil, nil, nil, nil, nil, nil, nil;
+    M.pauseNow = nil;
 end
 
 return M;

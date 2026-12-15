@@ -197,24 +197,42 @@ end
 M.turn = turn;
 
 local SEGMENTS = 64;
+-- one point kept for draws that take one (ImGui copies it); colours and letters that never change
+local PT = { 0, 0 };
+local function pt(x, y) PT[1], PT[2] = x, y; return PT; end
+local BLACK, WHITE, UNLIT = { 0, 0, 0 }, { 1, 1, 1 }, { 0.88, 0.88, 0.88 };
+local LETTERS = { { 'N', 0, -1 }, { 'E', 1, 0 }, { 'S', 0, 1 }, { 'W', -1, 0 } };
+-- the circle's corners, worked out once: COS[i], SIN[i] at i / SEGMENTS of the way round
+local COS, SIN = {}, {};
+for i = 0, SEGMENTS do
+    local t = i / SEGMENTS * math.pi * 2;
+    COS[i], SIN[i] = math.cos(t), math.sin(t);
+end
+-- the fan's points, kept (ImGui copies them as each quad is drawn): nothing made a frame
+local CEN, CUV = { 0, 0 }, { 0, 0 };
+local PA, PB, UA, UB = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
+local uc, us, umx, umy, uk, usize = 1, 0, 0, 0, 1, 1;
+-- a screen offset's place on the map, worked back through the turn, into out
+local function uv(out, sx, sy)
+    local ux, uy = sx * uc - sy * us, sx * us + sy * uc;
+    out[1], out[2] = (umx + ux / uk) / usize, (umy + uy / uk) / usize;
+end
 
 local function drawMap(dl, tex, cx, cy, r, mx, my, k, a)
     -- a fan of triangles over the circle, each corner's place on the map worked back through the turn
-    local c, s = math.cos(-a), math.sin(-a);
-    local function uv(sx, sy)
-        local ux, uy = sx * c - sy * s, sx * s + sy * c;
-        return { (mx + ux / k) / maps.MAP_SIZE, (my + uy / k) / maps.MAP_SIZE };
-    end
-    local centre, cuv = { cx, cy }, uv(0, 0);
-    local px, py = r, 0;
-    local puv = uv(px, py);
+    uc, us, umx, umy, uk, usize = math.cos(-a), math.sin(-a), mx, my, k, maps.MAP_SIZE;
+    CEN[1], CEN[2] = cx, cy;
+    uv(CUV, 0, 0);
+    local p0, p1, puv, nuv = PA, PB, UA, UB;
+    p0[1], p0[2] = cx + r, cy;
+    uv(puv, r, 0);
+    local ptr = tex.ptr;
     for i = 1, SEGMENTS do
-        local t = i / SEGMENTS * math.pi * 2;
-        local nx, ny = math.cos(t) * r, math.sin(t) * r;
-        local nuv = uv(nx, ny);
-        local p0, p1 = { cx + px, cy + py }, { cx + nx, cy + ny };
-        dl:AddImageQuad(tex.ptr, centre, p0, p1, p1, cuv, puv, nuv, nuv, 0xFFFFFFFF);
-        px, py, puv = nx, ny, nuv;
+        local nx, ny = COS[i] * r, SIN[i] * r;
+        uv(nuv, nx, ny);
+        p1[1], p1[2] = cx + nx, cy + ny;
+        dl:AddImageQuad(ptr, CEN, p0, p1, p1, CUV, puv, nuv, nuv, 0xFFFFFFFF);
+        p0, p1, puv, nuv = p1, p0, nuv, puv;
     end
 end
 
@@ -497,6 +515,33 @@ local function drawnButton(dl, key, x, y, d, lit)
     if key == 'plus' then dl:AddLine({ x, y - l }, { x, y + l }, c, t); end
 end
 
+-- The lines under the ring, kept: their tables filled again each frame, their words made only when they change.
+local LINE_A, LINE_B = {}, {};
+local function piece(line, n, text, col)
+    n = n + 1;
+    local p = line[n];
+    if not p then p = {}; line[n] = p; end
+    p[1], p[2] = text, col;
+    return n;
+end
+local gridAt = {};
+local function gridText(mx, my)
+    local c, r = math.floor((mx - 16) / 32), math.floor((my - 16) / 32);
+    if gridAt.c ~= c or gridAt.r ~= r then gridAt.c, gridAt.r, gridAt.t = c, r, '(' .. maps.grid(mx, my) .. ')'; end
+    return gridAt.t;
+end
+local clockAt = {};
+local function clockText(h, mi)
+    if clockAt.h ~= h or clockAt.mi ~= mi then clockAt.h, clockAt.mi, clockAt.t = h, mi, ('%02d:%02d'):format(h, mi); end
+    return clockAt.t;
+end
+local earthAt = {};
+local function earthText()
+    local min = math.floor(os.time() / 60);   -- (a new line each minute: no string made between)
+    if earthAt.min ~= min then earthAt.min, earthAt.t = min, os.date('%H:%M') .. ' Earth'; end
+    return earthAt.t;
+end
+
 function M.draw(win)
     local s, dl = win.s, win.dl;
     local m = M.settings();
@@ -556,7 +601,7 @@ function M.draw(win)
     end
 
     -- the back, the map
-    dl:AddCircleFilled({ cx, cy }, r + 2 * s, theme.u32(theme.C.bgDark, 0.92), SEGMENTS);
+    dl:AddCircleFilled(pt(cx, cy), r + 2 * s, theme.u32(theme.C.bgDark, 0.92), SEGMENTS);
     local mx, my, mk;
     if row then
         mx, my = maps.toMap(row, me.x, me.y);
@@ -568,7 +613,7 @@ function M.draw(win)
     end
     -- a soft shade inside the ring's edge, as XIV's
     for i = 1, 4 do
-        dl:AddCircle({ cx, cy }, r - (i - 1) * 2.5 * s, theme.u32({ 0, 0, 0 }, 0.22 - i * 0.045), SEGMENTS, 2.5 * s);
+        dl:AddCircle(pt(cx, cy), r - (i - 1) * 2.5 * s, theme.u32(BLACK, 0.22 - i * 0.045), SEGMENTS, 2.5 * s);
     end
 
     -- the way the camera looks: XIV's cone from you (up, or turned when north is kept up)
@@ -576,7 +621,7 @@ function M.draw(win)
     if view then
         local coneK = r * 0.62 / 78;
         if not theme.pieceAt(dl, NAVI, M.PART.cone, cx, cy, CONE_APEX[1], CONE_APEX[2], coneK, look - CONE_DIR,
-                theme.u32({ 1, 1, 1 }, 0.85)) then
+                theme.u32(WHITE, 0.85)) then
             M.cone(dl, cx, cy, look, r * 0.62, 0.85);
         end
     end
@@ -603,9 +648,9 @@ function M.draw(win)
                         M.PART.edge[d.kind], col, s);
                 elseif dist <= edge then
                     local rad = (keep and 4 or 3) * s;
-                    dl:AddCircleFilled({ cx + sx, cy + sy }, rad + 1.2 * s,
-                        theme.u32(keep and { 1, 1, 1 } or { 0, 0, 0 }, keep and 0.9 or 0.7), 12);
-                    dl:AddCircleFilled({ cx + sx, cy + sy }, rad, theme.u32(col), 12);
+                    dl:AddCircleFilled(pt(cx + sx, cy + sy), rad + 1.2 * s,
+                        theme.u32(keep and WHITE or BLACK, keep and 0.9 or 0.7), 12);
+                    dl:AddCircleFilled(pt(cx + sx, cy + sy), rad, theme.u32(col), 12);
                 end
             end
             if d.index == me.target then targetDot = d; end
@@ -613,7 +658,7 @@ function M.draw(win)
         if m.show.target and targetDot then
             local sx, sy, dist = place(targetDot.x, targetDot.y);
             if dist > edge then sx, sy = sx / dist * edge, sy / dist * edge; end
-            dl:AddCircle({ cx + sx, cy + sy }, 7 * s, theme.u32(M.byKey.target.col), 16, 2 * s);
+            dl:AddCircle(pt(cx + sx, cy + sy), 7 * s, theme.u32(M.byKey.target.col), 16, 2 * s);
         end
         -- markers: the pin on the map, a chevron at the edge when far
         for _, f in ipairs(M.markersOn(row)) do
@@ -632,7 +677,7 @@ function M.draw(win)
     M.meMark(dl, cx, cy, math.atan2(fy, fx), 10 * s, s);
 
     -- the ring, its letters (upright, where the compass points are, all one height, N in red) and its buttons
-    local letters = { { 'N', 0, -1 }, { 'E', 1, 0 }, { 'S', 0, 1 }, { 'W', -1, 0 } };
+    local letters = LETTERS;
     if xiv then
         local rx, ry = cx - M.RING_MID[1] * k, cy - M.RING_MID[2] * k;   -- its hole on the map
         theme.piece(dl, NAVI, rx, ry, rx + 176 * k, ry + 176 * k, nil, M.PART.ring);
@@ -666,7 +711,7 @@ function M.draw(win)
     end
     for _, b in ipairs(lay.buttons) do
         local lit = onButton == b or (b.b.key == 'lock' and m.lock);
-        if not (xiv and placed(dl, b.b.part, b.x, b.y, b.b.k * k, lit and 0xFFFFFFFF or theme.u32({ 0.88, 0.88, 0.88 }))) then
+        if not (xiv and placed(dl, b.b.part, b.x, b.y, b.b.k * k, lit and 0xFFFFFFFF or theme.u32(UNLIT))) then
             drawnButton(dl, b.b.key, b.x, b.y, b.d, lit);
         end
     end
@@ -695,29 +740,33 @@ function M.draw(win)
         y = y + 10 * s;
     end
     y = y + 2 * s;
-    local place = {};
+    local place, n = LINE_A, 0;
     if m.info.zone then
         local okZ, name = pcall(M.zoneName, me.zone);
-        if okZ and name and name ~= '' then place[#place + 1] = { name, theme.C.title }; end
+        if okZ and name and name ~= '' then n = piece(place, n, name, theme.C.title); end
     end
-    if m.info.grid and mx then place[#place + 1] = { '(' .. maps.grid(mx, my) .. ')', theme.C.dim }; end
+    if m.info.grid and mx then n = piece(place, n, gridText(mx, my), theme.C.dim); end
+    for i = n + 1, #place do place[i] = nil; end
     y = M.centredLine(dl, cx, y, place, 13, s);
-    local parts = {};
+    local parts = LINE_B;
+    n = 0;
     if m.info.vana then
         local h, mi, wd = M.vana();
-        parts[#parts + 1] = { ('%02d:%02d'):format(h, mi), theme.C.title };
-        parts[#parts + 1] = { DAYS[wd], DAY_COL[wd] };
+        n = piece(parts, n, clockText(h, mi), theme.C.title);
+        n = piece(parts, n, DAYS[wd], DAY_COL[wd]);
     end
-    if m.info.earth then parts[#parts + 1] = { os.date('%H:%M') .. ' Earth', theme.C.dim }; end
+    if m.info.earth then n = piece(parts, n, earthText(), theme.C.dim); end
+    for i = n + 1, #parts do parts[i] = nil; end
     M.centredLine(dl, cx, y, parts, 13, s);
 end
 
 M.LETTER_FONT = 26;   -- the drawn look's letters
 
+local lineWidths = {};
 ---Pieces of text in a row centred at cx, from y; returns the next line's y (y when empty).
 function M.centredLine(dl, cx, y, parts, size, s)
     if #parts == 0 then return y; end
-    local widths, total, lh = {}, 0, 0;
+    local widths, total, lh = lineWidths, 0, 0;
     for i, p in ipairs(parts) do
         local w, h = W.measure(p[1], size, true);
         widths[i], total, lh = w, total + w, math.max(lh, h or 0);
@@ -745,13 +794,15 @@ function M.coordParts(gx, gy)
 end
 
 ---X / Y centred at cx with its middle at y, the decimals smaller; returns the y under it.
+local coordAt, coordWidths = {}, {};
 function M.coordsLine(dl, cx, y, gx, gy)
-    local parts = M.coordParts(gx, gy);
+    if coordAt.x ~= gx or coordAt.y ~= gy then coordAt.x, coordAt.y, coordAt.parts = gx, gy, M.coordParts(gx, gy); end
+    local parts = coordAt.parts;
     local big, small = M.COORD_SIZE, M.DECIMAL_SIZE;
     local _, hb = W.measure('X', big, true);
     local _, hs = W.measure('1', small, true);
     hb, hs = hb or 0, hs or 0;
-    local widths, total = {}, 0;
+    local widths, total = coordWidths, 0;
     for i, p in ipairs(parts) do
         widths[i] = W.measure(p[1], p[2] and small or big, true);
         total = total + widths[i];

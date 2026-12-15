@@ -1010,6 +1010,7 @@ local look = require('modules.chat.look');
 
 -- Timestamps as FFXIV shows them: "[12:57]" right against the line, in the log's light grey-white.
 local TS_COLOR = { 0.88, 0.88, 0.86 };
+local WHITE3 = { 1, 1, 1 };
 
 -- How far the pieces under the log reach, at k = 1 (15 px text).
 local ROW = { label = 22, input = 22, gap = 4, tabs = 30, pad = 10 };
@@ -1125,7 +1126,9 @@ local function growArrow(k, ws, cx1, cy0)
             if over and not ws.grip then
                 imgui.SetTooltip('Drag to resize. Double-click to expand.');
             end
-            ws.gripBox = { x0, y0, x0 + s, y0 + s };
+            local g = ws.gripBox or {};   -- (kept from frame to frame)
+            g[1], g[2], g[3], g[4] = x0, y0, x0 + s, y0 + s;
+            ws.gripBox = g;
             look.grow(dl, x0, y0, x0 + s, y0 + s, hover, (ws.hovered or ws.grip) and 1 or 0.75);
         end);
     end
@@ -1137,13 +1140,24 @@ end
 -- Draws the log of one tab. Only the lines on screen are drawn. Selecting with the mouse happens here:
 -- drag across lines, double-click a word (or a timestamp: its line), triple-click a line; Shift+click
 -- extends the selection.
+-- The log's layout key (what its rows are worked out for), made again only when one of its parts changes.
+local keyOf = {};
+local function layKey(width, fontSize)
+    local w, ts, tf, xiv = math.floor(width), S.timestamps, S.ts_format, look.xiv;
+    local K = keyOf;
+    if K.s == nil or K.w ~= w or K.f ~= fontSize or K.ts ~= ts or K.tf ~= tf or K.xiv ~= xiv then
+        K.w, K.f, K.ts, K.tf, K.xiv = w, fontSize, ts, tf, xiv;
+        K.s = ('%d:%d:%s:%s:%s'):fmt(w, fontSize, tostring(ts), tf, tostring(xiv));
+    end
+    return K.s;
+end
+
 local function drawLog(tab, fontSize, k, ws)
-    local avail = { imgui.GetContentRegionAvail() };
-    local width = avail[1] - 8;
+    local availW, availH = imgui.GetContentRegionAvail();
+    local width = availW - 8;
     local lh = look.xiv and math.floor(fontSize * 1.18 + 0.5) or (imgui.GetTextLineHeight() + 1);
     local function measure(t) return look.measure(t, fontSize, 'body'); end
-    local key = ('%d:%d:%s:%s:%s'):fmt(math.floor(width), fontSize, tostring(S.timestamps), S.ts_format,
-        tostring(look.xiv));
+    local key = layKey(width, fontSize);
 
     -- Row offsets for the whole view (rebuilt when a line arrives or the width changes).
     if tab.rowsKey ~= key or tab.rows == nil then
@@ -1158,7 +1172,7 @@ local function drawLog(tab, fontSize, k, ws)
     local starts, total = tab.rows.starts, tab.rows.total;
 
     local x0, y0 = imgui.GetCursorScreenPos();
-    local viewH = avail[2];
+    local viewH = availH;
     -- fewer lines than room: they sit at the bottom, the newest just over the input line
     local short = math.max(0, math.floor(viewH - total * lh));
     y0 = y0 + short;
@@ -1191,7 +1205,9 @@ local function drawLog(tab, fontSize, k, ws)
         tab.keptY = scrollY;
     end
     -- for the scrollbar, drawn outside this child
-    tab.sv = { y = scrollY, max = maxY, view = viewH, content = total * lh, lh = lh };
+    local sv = tab.sv or {};
+    sv.y, sv.max, sv.view, sv.content, sv.lh = scrollY, maxY, viewH, total * lh, lh;
+    tab.sv = sv;
 
     -- The line a row of the log belongs to (binary search over row starts).
     local function lineAtRow(row)
@@ -1346,7 +1362,7 @@ local function drawLog(tab, fontSize, k, ws)
         C.ctxLine = C.hoverLine;
         imgui.OpenPopup('##xihq_linectx');
     end
-    local np = look.pushMenu();
+    local np = look.pushMenu('##xihq_linectx');
     if imgui.BeginPopup('##xihq_linectx') then
         local line = C.ctxLine;
         if hasSel then
@@ -1502,8 +1518,10 @@ end
 M.barMove = barMove;
 
 -- The tab's right-click menu: rename, channels, move, remove.
+local TABCTX = setmetatable({}, { __index = function (t, k) local v = '##tabctx' .. k; t[k] = v; return v; end });
+M.TABCTX = TABCTX;
 local function tabMenu(k, tab)
-    if not imgui.BeginPopup('##tabctx' .. k) then return; end
+    if not imgui.BeginPopup(TABCTX[k]) then return; end
     local name = { tab.name };
     imgui.SetNextItemWidth(160);
     if imgui.InputText('Name', name, 32) then
@@ -1589,7 +1607,7 @@ local function pickChannel()
 end
 
 local function channelPicker()
-    local np = look.pushMenu();
+    local np = look.pushMenu('##xihq_chpick');
     if imgui.BeginPopup('##xihq_chpick') then
         for _, ch in ipairs(channels.speakable) do
             local c = channels.info[ch].color;
@@ -1766,7 +1784,7 @@ local function drawInputLine(x0, y0, x1, y1)
     end
 
     -- Right-click the line: Paste (cleaned for the game), or clear it.
-    local np = look.pushMenu();
+    local np = look.pushMenu('##xihq_inctx');
     if imgui.BeginPopup('##xihq_inctx') then
         if imgui.MenuItem('Paste', 'Ctrl+V') then M.paste(); end
         if imgui.MenuItem('Clear', nil, false, (C.input[1] or '') ~= '') then
@@ -1838,6 +1856,11 @@ end
 M.drawDrag = drawDrag;
 
 -- The tabs in one bar, then +, settings and hide. Returns nothing; switching tabs happens here.
+-- (drawTabs: points handed to ImGui, kept: it copies them; the tabs' colours, made once)
+local TAB_AT, TAB_SIZE = { 0, 0 }, { 0, 0 };
+local PIP_TELL, PIP_NEW = { 1.0, 0.56, 0.82 }, { 1.0, 0.62, 0.20 };
+local TAB_LIT, TAB_TELL, TAB_DIM = { 1, 1, 1 }, { 1.0, 0.70, 0.88 }, { 0.80, 0.80, 0.78 };
+
 local function drawTabs(dl, x0, y0, x1, k, px)
     local tabs = C.store.tabs;
     local h = ROW.tabs * k;
@@ -1861,15 +1884,18 @@ local function drawTabs(dl, x0, y0, x1, k, px)
     for _, w in ipairs(widths) do total = total + w; end
     local barX1 = x0 + lead + total + tail;
     look.bar(dl, x0, y0, barX1, y0 + h, k);
-    C.barRect = { x0, y0, x1, y0 + h };
+    local br = C.barRect or {};   -- (kept from frame to frame)
+    br[1], br[2], br[3], br[4] = x0, y0, x1, y0 + h;
+    C.barRect = br;
 
     local x = x0 + lead;
     local cy = y0 + h / 2;
     for j, n in ipairs(shown) do
         local tab = tabs[n];
         local w = widths[j];
-        imgui.SetCursorScreenPos({ x, y0 });
-        imgui.InvisibleButton('##xihq_tab' .. n, { math.max(1, w), h });
+        TAB_AT[1], TAB_AT[2], TAB_SIZE[1], TAB_SIZE[2] = x, y0, math.max(1, w), h;
+        imgui.SetCursorScreenPos(TAB_AT);
+        imgui.InvisibleButton('##xihq_tab' .. n, TAB_SIZE);
         padStop('##xihq_tab' .. n, tab.active == true);   -- (Select starts on the tab shown)
         local hover = imgui.IsItemHovered();
         if imgui.IsItemClicked(0) and not tab.active then C.store:setActive(tab); end
@@ -1906,15 +1932,16 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         if tab.active then
             look.pip(dl, x + 11 * k, cy, pr, nil);
         elseif tab.unreadTell then
-            look.pip(dl, x + 11 * k, cy, pr, { 1.0, 0.56, 0.82 });
+            look.pip(dl, x + 11 * k, cy, pr, PIP_TELL);
         elseif (tab.unread or 0) > 0 then
-            look.pip(dl, x + 11 * k, cy, pr, { 1.0, 0.62, 0.20 });
+            look.pip(dl, x + 11 * k, cy, pr, PIP_NEW);
         end
-        local col = tab.active and { 1, 1, 1 } or (tab.unreadTell and { 1.0, 0.70, 0.88 } or { 0.80, 0.80, 0.78 });
+        local col = tab.active and TAB_LIT or (tab.unreadTell and TAB_TELL or TAB_DIM);
         local label, cut = layout.ellipsize(tab.name, w - 24 * k, measure, dots);
         local tw = measure(label);
         local lx = x + 18 * k + math.max(0, (w - 24 * k - tw) / 2);
-        imgui.PushClipRect({ x + 16 * k, y0 }, { x + w - 2 * k, y0 + h }, true);
+        TAB_AT[1], TAB_AT[2], TAB_SIZE[1], TAB_SIZE[2] = x + 16 * k, y0, x + w - 2 * k, y0 + h;
+        imgui.PushClipRect(TAB_AT, TAB_SIZE, true);
         look.text(dl, lx, cy - tpx * 0.55, label, col, tpx, 'body', true);
         imgui.PopClipRect();
         if hover then
@@ -1927,7 +1954,7 @@ local function drawTabs(dl, x0, y0, x1, k, px)
         end
         x = x + w;
         look.sep(dl, x, y0 + h * 0.18, y0 + h * 0.82, k);
-        local np = look.pushMenu();
+        local np = look.pushMenu(TABCTX[n]);
         local okM, errM = pcall(tabMenu, n, tab);
         look.popMenu(np);
         if not okM then error(errM, 0); end
@@ -2123,13 +2150,13 @@ local function splitTabBar(dl, n, tab, x0, y0, x1, k, px, ws)
     look.pip(dl, x + 11 * k, cy, 3.2 * k, nil);
     local label, cut = layout.ellipsize(tab.name, w - 24 * k, measure, dots);
     imgui.PushClipRect({ x + 16 * k, y0 }, { x + w - 2 * k, y0 + h }, true);
-    look.text(dl, x + 18 * k, cy - tpx * 0.55, label, { 1, 1, 1 }, tpx, 'body', true);
+    look.text(dl, x + 18 * k, cy - tpx * 0.55, label, WHITE3, tpx, 'body', true);
     imgui.PopClipRect();
     if hover and not ws.moving then
         local tip = 'Drag onto the log\'s tabs to merge.';
         imgui.SetTooltip(cut and (tab.name .. '\n' .. tip) or tip);
     end
-    local np = look.pushMenu();
+    local np = look.pushMenu(TABCTX[n]);
     local okM, errM = pcall(tabMenu, n, tab);
     look.popMenu(np);
     if not okM then error(errM, 0); end
@@ -2260,6 +2287,7 @@ function M.draw(scale)
     if not M.shown() then M.letGo(); return; end
     -- Over the world like the HUD: its colours stay readable on any theme (put back after drawing).
     local hud = theme.forHud ~= nil and pcall(theme.forHud, true);
+    look.frame();
 
     local f = M.sizeFactor(scale);
     local fontSize = math.floor(S.font_size * f + 0.5);

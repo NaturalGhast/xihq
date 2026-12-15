@@ -14,12 +14,19 @@
 *     game: three Escs every 10 s, all the fight long). Up while you fight, or not closed by its tries: then it is
 *     an attack asked for that the server never took up (/attack on a hare out of sight, far off). Esc then
 *     disengages (lock.escape: /attackoff closed it, in game).
+*   - Its lists (M.LISTS) open from it, hidden, for keys XIHQ gives the game: its camera keys are the menu's
+*     cursor keys too (Down, then Right on Magic, while you fight: magselec, issue #12, in game). Its Abilities
+*     opens on a confirm (a click on nothing the game took, a pad's): abiselec (Job Abil. / Weapon Skl. ...), and
+*     from that Job Abil. or Weapon Skl.: ability (issue #23, in game). One opened from it, or from one of them, is
+*     hidden too and closed with an Esc, back to the menu (the fight form, left be, again).
 --]]
 
 local debug = require('lib.debug');
 
 local M = {};
 M.MENU = 'playermo';
+-- its lists: Magic's (White Magic ...); Abilities' (abiselec), and that one's (ability: job abilities, weapon skills)
+M.LISTS = { magselec = true, abiselec = true, ability = true };
 M.RETRY, M.TRIES = 0.3, 3;   -- Esc every RETRY s, TRIES at most
 
 -- Seams (tests): set by XIHQ.
@@ -34,6 +41,31 @@ M.sys = {
 };
 
 M.closing, M.leftBe = nil, nil;   -- leftBe: 'fight' (you fight) or 'stuck' (it wouldn't close: an attack pending)
+M.underAt = nil;   -- when the command menu last had the focus (a list opening within M.FROM s is its own)
+M.FROM = 0.5;      -- (the game may give the focus to nothing for a frame between: issue #25)
+M.list = nil;      -- its list up (its name), being closed: { t, tries } in M.listClosing
+M.listClosing = nil;
+M.listAt = nil;    -- when one of its lists last had the focus (a list opening from it within M.FROM s is its own)
+
+---Whether the menu m (the focus) is the command menu's list, up: opened from it or from one of its lists (or
+---being closed).
+function M.ownList(m, now)
+    if not M.LISTS[m] then return false; end
+    -- (one up that wouldn't close is shown: what the player opens from it is theirs)
+    if M.list ~= nil then return M.list == m or not (M.listClosing and M.listClosing.gaveUp); end
+    now = now or M.sys.now();
+    return (M.underAt ~= nil and now - M.underAt <= M.FROM) or (M.listAt ~= nil and now - M.listAt <= M.FROM);
+end
+
+---The game menu names not to draw (modules/ui nativeHidden): the command menu, and its list while one is up (from
+---its first frame), unless it wouldn't close: then the game's list shows, not a hidden one with the keyboard.
+function M.hidden(focus)
+    local out = { [M.MENU] = true };
+    if M.listClosing and M.listClosing.gaveUp then return out; end
+    if not focus then local ok, m = pcall(M.sys.menu); focus = ok and m or ''; end
+    if M.ownList(focus) then out[focus] = true; end
+    return out;
+end
 
 ---True while the command menu is up in its fight form, left be (you fight, or an attack pending): Esc disengages.
 function M.battle()
@@ -66,7 +98,14 @@ function M.tick()
     local now = s.now();
     local okM, m = pcall(s.menu);
     m = okM and m or '';
-    if not s.on() then M.closing, M.leftBe = nil, nil; return; end
+    if not s.on() then
+        M.closing, M.leftBe, M.underAt, M.list, M.listClosing, M.listAt = nil, nil, nil, nil, nil, nil;
+        return;
+    end
+    if M.ownList(m, now) then return M.closeList(m, now); end
+    if M.list then log('cmdmenu: its list closed'); end
+    M.list, M.listClosing = nil, nil;
+    if m == M.MENU then M.underAt = now; end
     if m ~= M.MENU then
         if M.closing or M.leftBe then log('cmdmenu: closed'); end
         M.closing, M.leftBe = nil, nil;
@@ -100,6 +139,27 @@ function M.tick()
             c.refused = true;   -- a XIHQ text box has the keyboard: no try, sent once typing is done
             log('cmdmenu: Esc: %s (waiting)', tostring(err));
         end
+    end
+end
+
+---A list of the command menu's up (opened from it, unseen, for a key the game took): an Esc, a few tries, back to
+---the menu (closed in turn, or left be while you fight). Fighting or not.
+function M.closeList(m, now)
+    local s = M.sys;
+    if M.list ~= m then
+        M.list, M.listClosing = m, { t = now - M.RETRY - 1, tries = 0 };
+        log("cmdmenu: its list %s opened (a key the game took): closing it", m);
+    end
+    local c = M.listClosing;
+    if not c.gaveUp then M.listAt = now; end
+    if c.tries >= M.TRIES then
+        if not c.gaveUp then c.gaveUp = true; log("cmdmenu: its list %s won't close: left be", m); end
+        return;
+    end
+    if now - c.t >= M.RETRY and s.front() and not s.busy() then
+        c.t = now;
+        local ok = pcall(s.esc);
+        if ok then c.tries = c.tries + 1; end
     end
 end
 

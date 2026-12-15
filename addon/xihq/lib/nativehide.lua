@@ -45,12 +45,13 @@ M.SIG_DRAW = '83EC24535556578BE9E8????????668B455633FF663BC77E??48668945' ..
 M.DRAW_HOOK, M.DRAW_SKIP = 0x1E, 0x33;
 -- The same, left hooked by an earlier load (+0x1E "call stub" instead): found again and taken over (setupDraw).
 M.SIG_DRAW_HOOKED = M.SIG_DRAW:sub(1, 2 * M.DRAW_HOOK) .. 'E8' .. M.SIG_DRAW:sub(2 * M.DRAW_HOOK + 3);
--- The end of the line draw: "test al, al / je" over the arrow; +0xA is the je.
-M.SIG_ARROW = '5F8A4424345E5D5B84C0743B8B44242C85C07415';
+-- The end of the line draw: "test al, al / je" over the arrow; +0xA is the je (left out of the signature, so a
+-- je an earlier load left as jmp is found too: review M4; the byte is checked after the find).
+M.SIG_ARROW = '5F8A4424345E5D5B84C0??3B8B44242C85C07415';
 M.ARROW_JE = 0xA;
 -- The compass's frame: "mov ecx, [compass] / test / je / call (update) / mov ecx, ... / call (HUD hidden?) /
--- cmp al, 1 / je (to the ret) / mov ecx, [compass] / jmp (draw)"; +0x1B is that je.
-M.SIG_COMPASS = '8B0D????????85C974??E8????????B9????????E8????????3C01740B8B0D????????E9';
+-- cmp al, 1 / je (to the ret) / mov ecx, [compass] / jmp (draw)"; +0x1B is that je (left out, as the arrow's).
+M.SIG_COMPASS = '8B0D????????85C974??E8????????B9????????E8????????3C01??0B8B0D????????E9';
 M.COMPASS_JE = 0x1B;
 -- The menu draw loop ("xor bl, bl / mov ecx, manager"): +3 holds the menu manager, whose +0 is the list
 -- of open menus (node: +0 next, +0x10 the menu, +0x14 set when dropped).
@@ -196,12 +197,13 @@ local function setupDraw()
     local hook = f + M.DRAW_HOOK;
     local je = f + M.DRAW_SKIP;
     local skipTo = je + 6 + ffi.cast('int32_t*', je + 2)[0];
-    local orig;
+    local orig, reuse;
     local first = u8(hook)[0];
     if first == 0xA1 then
         orig = read(hook, 5);
     elseif first == 0xE8 then
-        -- left hooked by an earlier load that didn't unload: its stub still holds the original bytes
+        -- left hooked by an earlier load (an unload off the drawing thread leaves it so, review H1, or one that
+        -- never unloaded): its stub still holds the original bytes
         local old = hook + 5 + ffi.cast('int32_t*', hook + 1)[0];
         local base, slots;
         for _, n in ipairs({ M.slots, unpack(M.OLD_SLOTS) }) do
@@ -211,19 +213,27 @@ local function setupDraw()
         if not base then miss('menus', 'nativehide: menu draw already changed by something else'); return; end
         orig = read(base + 4, 5);
         ffi.fill(ffi.cast('void*', base + 12), 4 * slots, 0);   -- nothing hidden by that one any more
+        if slots == M.slots then reuse = base; end   -- the same layout: written over, its call kept
     else
         miss('menus', 'nativehide: menu draw not as expected (%02X)', first);
         return;
     end
-    local mem = M.alloc(M.SIZE);
+    -- (a stub taken over is rewritten here, on the drawing thread, the only one that runs it: no new memory each
+    -- reload, the game's address space being tight)
+    local mem = reuse and ffi.cast('void*', reuse) or M.alloc(M.SIZE);
     if mem == nil then debug.log('nativehide: no memory for the stub'); return; end
     local base = addr(mem);
     local bytes, code = M.stub(base, orig, skipTo);
-    ffi.copy(mem, bytes, #bytes);
-    if not M.writeCode(hook, '\xE8' .. rel(hook + 5, code)) then
-        M.free(mem);
-        debug.log('nativehide: could not change the menu draw');
-        return;
+    if reuse then
+        ffi.fill(ffi.cast('void*', base + M.PALS_AT), M.SIZE - M.PALS_AT, 0);   -- its counts and switch: none
+        ffi.copy(mem, bytes, #bytes);
+    else
+        ffi.copy(mem, bytes, #bytes);
+        if not M.writeCode(hook, '\xE8' .. rel(hook + 5, code)) then
+            M.free(mem);
+            debug.log('nativehide: could not change the menu draw');
+            return;
+        end
     end
     M.draw = { hook = hook, orig = orig, mem = mem, list = ffi.cast('uint32_t*', base + 12),
         alive = ffi.cast('int32_t*', base + M.ALIVE_AT), pals = ffi.cast('int32_t*', base + M.PALS_AT),
@@ -289,10 +299,27 @@ function M.hide(menus)
     end
 end
 
+-- An arrow or compass an earlier load left hidden (its Lua state lost without an unload: a crash, a forced reload)
+-- put back once, when this load hasn't hooked anything (review M4).
+local leftChecked = false;
+function M.leftovers()
+    if leftChecked or not okFfi or not M.drawing() then return; end
+    leftChecked = true;
+    for _, p in ipairs({ { 'arrow', M.SIG_ARROW, M.ARROW_JE }, { 'compass', M.SIG_COMPASS, M.COMPASS_JE } }) do
+        local ok, f = pcall(M.find, p[2]);
+        if ok and f and f ~= 0 then
+            local okB, b = pcall(M.read8, f + p[3]);
+            if okB and b == 0xEB and M.writeCode(f + p[3], '\x74') then
+                debug.log('nativehide: %s left hidden by an earlier load: shown', p[1]);
+            end
+        end
+    end
+end
+
 ---Draws the game's line arrow or not.
 function M.arrow(off)
     if off and not M.drawing() then off = false; end
-    if not off and not M.ready then return; end
+    if not off and not M.ready then pcall(M.leftovers); return; end
     if not M.setup() or not M.arrowAt then return; end
     off = off and true or false;
     if M.arrowOff == off then return; end
@@ -305,7 +332,7 @@ end
 ---Draws the game's compass (and its clock and grid line) or not.
 function M.compass(off)
     if off and not M.drawing() then off = false; end
-    if not off and not M.ready then return; end
+    if not off and not M.ready then pcall(M.leftovers); return; end
     if not M.setup() or not M.compassAt then return; end
     off = off and true or false;
     if M.compassOff == off then return; end
@@ -417,7 +444,11 @@ function M.lift()
 end
 
 ---Everything put back. Each part on its own (one that fails leaves the others done); the menus first.
-function M.restore()
+---full: on the drawing thread (lib/drawthread), where the menu draw's call is put back and its stub freed. Off it
+---(Ashita's unload thread, while the game draws) the stub is only switched off, hiding nothing, and left in place:
+---a thread inside it, or at the call while its five bytes are rewritten, would crash the game (review H1). The next
+---load takes it over (SIG_DRAW_HOOKED). The one-byte switches (arrow, compass, sounds) are put back either way.
+function M.restore(full)
     local d = M.draw;
     if d then
         pcall(function ()
@@ -425,8 +456,10 @@ function M.restore()
             if d.alive then d.alive[0] = 0; end
             if d.pals then d.pals[0] = 0; end
         end);
-        local ok, back = pcall(M.writeCode, d.hook, d.orig);
-        if ok and back then pcall(M.free, d.mem); end   -- (a stub that can't be unhooked stays, hiding nothing)
+        if full then
+            local ok, back = pcall(M.writeCode, d.hook, d.orig);
+            if ok and back then pcall(M.free, d.mem); end   -- (a stub that can't be unhooked stays, hiding nothing)
+        end
         M.draw = nil;
     end
     pcall(function ()

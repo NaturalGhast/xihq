@@ -228,6 +228,25 @@ M.DEPTH = 12;   -- frames read a sample, to see past the wrappers
 -- last sample, which the profiler's own timer counts too.
 M.WRAPPERS = { 'failsafe%.lua' };
 M.sys.profile = function () return require('jit.profile'); end
+M.sys.jit = function () return require('jit'); end
+-- A lines run turns the JIT compiler off (its traces flushed) and back on at its end: a dump of the game frozen
+-- in a lines run (2026-12-14) had LuaJIT recording a trace across a profiler sample. On again only if it was on.
+local jitWasOn = false;
+local function jitOff()
+    jitWasOn = false;
+    local ok, jit = pcall(M.sys.jit);
+    if not ok or type(jit) ~= 'table' or not jit.off then return; end
+    local okS, on = pcall(jit.status);
+    jitWasOn = okS and on and true or false;
+    if jitWasOn then pcall(jit.off); pcall(jit.flush); end
+end
+local function jitBack()
+    if not jitWasOn then return; end
+    jitWasOn = false;
+    local ok, jit = pcall(M.sys.jit);
+    if ok and type(jit) == 'table' and jit.on then pcall(jit.on); end
+end
+M.jitBack = jitBack;   -- (tests)
 local prof;     -- the running profiler's state (see profStart)
 
 local function wrapper(frame)
@@ -279,8 +298,9 @@ local function profStart()
         local ok = pcall(sample, th, tonumber(samples) or 1);
         if not ok then p.errors = (p.errors or 0) + 1; end
     end
+    jitOff();
     local okS = pcall(profile.start, 'li1', p.cb);
-    if not okS then return false; end
+    if not okS then jitBack(); return false; end
     prof = p;
     return true;
 end
@@ -288,10 +308,11 @@ end
 -- the profiler stopped: its lines for the log
 local function profStop()
     local p = prof;
-    if not p then return nil; end
+    if not p then jitBack(); return nil; end
     prof = nil;
     p.on = false;
     pcall(p.profile.stop);
+    jitBack();
     local out = {};
     local all = p.n + p.bunched + p.outside;
     local function top(t, title)
@@ -315,7 +336,13 @@ M.profiling = function () return prof ~= nil; end   -- (tests)
 
 ---/xihq perf [seconds] [lines]: the timer on for that long (lines: LuaJIT's profiler too, each line's share).
 ---Returns the seconds, or nil and why.
+-- Lines (LuaJIT's sampling profiler) is off: twice on 2026-12-14 the game froze during it, a few seconds after a
+-- jump (XI Forever's), one core busy. Until that's understood, /xihq perf N lines says so and times nothing.
+M.LINES_OFF = true;
+M.LINES_OFF_WHY = 'Lines profiling is off for now: it can freeze the game.';
+
 function M.start(seconds, mode)
+    if mode == 'lines' and M.LINES_OFF then return nil, M.LINES_OFF_WHY; end
     if M.on then return nil, 'already running'; end
     seconds = tonumber(seconds) or M.DEFAULT_SECONDS;
     seconds = math.max(2, math.min(M.MAX_SECONDS, math.floor(seconds)));

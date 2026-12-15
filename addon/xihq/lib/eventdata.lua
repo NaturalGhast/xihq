@@ -498,6 +498,9 @@ function M.decodeQuery(raw, ctx)
     local pick;              -- a selector's choice for the next [a/b] list
     local articleAt;         -- where the next item's article goes (01 01 01), in cur
     local items, rowItem = {}, nil;   -- each option's item (its id: the first one it names), for its tooltip
+    -- the options that name an item, read or not (named[k] true): the game's own text may name it where the
+    -- work doesn't (a conquest guard's items: choice.itemsFromText)
+    local named, rowNamed = {}, false;
     local function flushSjis()
         if #buf > 0 then cur[#cur + 1] = M.ascii(M.toUtf8(table.concat(buf))); buf = {}; end
     end
@@ -522,13 +525,13 @@ function M.decodeQuery(raw, ctx)
             break;
         elseif b == 0x0B then
             question = finish();
-            rowItem = nil;
+            rowItem, rowNamed = nil, false;
             i = i + 1;
         elseif b == 0x07 then
             if question then
                 local t = finish();
-                if t ~= '' then options[#options + 1] = t; items[#options] = rowItem; end
-                rowItem = nil;
+                if t ~= '' then options[#options + 1] = t; items[#options] = rowItem; named[#options] = rowNamed or nil; end
+                rowItem, rowNamed = nil, false;
             else
                 lit(' ');
             end
@@ -595,6 +598,7 @@ function M.decodeQuery(raw, ctx)
                     cur[articleAt] = M.article(okA and tonumber(n) or nil, name);
                 end
                 if spec.kind == 'item' and name and not rowItem then rowItem = id; end
+                if spec.kind == 'item' then rowNamed = true; end
                 articleAt = nil;
                 if ctx.trace then
                     ctx.trace(('%s (%02X) %s = %s (%s)%s -> %s'):format(spec.kind, tbl, from, tostring(id),
@@ -645,11 +649,11 @@ function M.decodeQuery(raw, ctx)
     end
     local rest = finish();
     if question then
-        if rest ~= '' then options[#options + 1] = rest; items[#options] = rowItem; end
+        if rest ~= '' then options[#options + 1] = rest; items[#options] = rowItem; named[#options] = rowNamed or nil; end
     else
         question = rest;
     end
-    return { question = question, options = options, items = items };
+    return { question = question, options = options, items = items, named = named };
 end
 
 M.MESSAGE_BASE = 37;   -- where a choice's names and numbers start in the event's work (see value above)

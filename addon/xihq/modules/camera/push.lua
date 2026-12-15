@@ -67,6 +67,27 @@ function M.install()
     return true;
 end
 
+---Puts the factor (1.0) and the readers back if something changed them under XIHQ (see reach.check).
+---Returns what it mended, nil when all was as it should be.
+function M.check()
+    if not M.installed or not M.slot then return nil; end
+    local mem = ashita.memory;
+    local fixed;
+    local v = mem.read_float(M.slot);
+    if not v or math.abs(v - 1.0) > 1e-6 then
+        mem.write_float(M.slot, 1.0);
+        fixed = ('the factor read %s'):format(v and ('%.3f'):format(v) or '?');
+    end
+    for _, site in ipairs(M.sites) do
+        if site.state == 'patched' and site.orig and mem.read_uint32(site.at) == site.orig then
+            mem.write_uint32(site.at, M.slot);
+            fixed = (fixed and (fixed .. '; ') or '') .. site.name .. ' was stock again';
+        end
+    end
+    if fixed then debug.log('collision: %s: mended', fixed); end
+    return fixed;
+end
+
 ---For /xihq debug: what the patch did.
 function M.status()
     if not M.installed then return { 'collision push: not installed' }; end
@@ -78,11 +99,18 @@ function M.status()
     return out;
 end
 
-function M.remove()
+---Puts the sites back. offThread (an unload on Ashita's thread, while the game draws): the code is left pointing at
+---XIHQ's slot and the slot set to the game's own factor instead (one aligned write, never seen half done; an
+---instruction's operand rewritten there could be, review H1). The next load finds it as the game's and takes it.
+function M.remove(offThread)
     if not M.installed then return; end
     for _, site in ipairs(M.sites) do
         if site.state == 'patched' and ashita.memory.read_uint32(site.at) == M.slot then
-            ashita.memory.write_uint32(site.at, site.orig);
+            if offThread then
+                if site.orig ~= M.slot then ashita.memory.write_float(M.slot, ashita.memory.read_float(site.orig)); end
+            else
+                ashita.memory.write_uint32(site.at, site.orig);
+            end
         end
     end
     M.sites, M.installed = {}, false;

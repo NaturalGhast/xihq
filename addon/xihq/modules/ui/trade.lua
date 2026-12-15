@@ -110,13 +110,17 @@ M.kindOf = function (idx)   -- interact's word for an entity: self, pet, enemy, 
     local ok, k = pcall(function () return require('modules.ui.interact').kind(idx); end);
     return ok and k or nil;
 end
+M.squadTrade = function ()   -- the server takes NPC trades to squad mates (interact.squadTrade)
+    local ok, on = pcall(function () return require('modules.ui.interact').squadTrade(); end);
+    return ok and on == true;
+end
 M.doorLike = function (name)
     local ok, d = pcall(function () return require('modules.targeting.init').doorLike(name); end);
     return ok and d == true;
 end
 
 ---Who an item's Trade would go to now: { kind = 'npc' | 'player', e = the entity }, or nil (nothing targeted,
----yourself, an enemy, a pet, a trust, a door).
+---yourself, an enemy, a pet, a trust (a squad mate on XI Forever: as an NPC), a door).
 function M.partner()
     local idx = game.targetIndex();
     local e = game.entity(idx);
@@ -124,6 +128,7 @@ function M.partner()
     local kind = M.kindOf(idx);
     if kind == 'player' then return { kind = 'player', e = e }; end
     if kind == 'npc' and not M.doorLike(e.name) then return { kind = 'npc', e = e }; end
+    if kind == 'trust' and M.squadTrade() then return { kind = 'npc', e = e }; end   -- a squad mate (XI Forever)
     return nil;
 end
 

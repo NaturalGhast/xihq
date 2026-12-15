@@ -524,7 +524,12 @@ local function install(srcDir, incoming, current, fromVer, toVer, verb, noReload
     -- rolled back: that version isn't put back in by itself (only by /xihq update)
     M.state.skip = verb == 'rollback' and fromVer or nil;
     M.fs.write(wf('backup.txt'), table.concat(res, '\n') .. '\n');
-    M.fs.write(wf('installed.txt'), table.concat(incoming, '\n') .. '\n');
+    -- what was put in: a DLL left in place (in use) or missing from staging wasn't, so a rollback never moves it
+    -- out with nothing to put back (it lost the scene DLL: review M9)
+    local putIn, left = {}, {};
+    for _, rel in ipairs(stuckDlls or {}) do left[rel:lower()] = true; end
+    for _, rel in ipairs(incoming) do if not left[rel:lower()] then putIn[#putIn + 1] = rel; end end
+    M.fs.write(wf('installed.txt'), table.concat(putIn, '\n') .. '\n');
     M.state.restart = restart and M.pid() or nil;
     local first = stuckDlls and stuckDlls[1];
     local after = first and ((stuckDlls.missing and stuckDlls.missing[first] and 'missing ' or 'stuck ') .. first)

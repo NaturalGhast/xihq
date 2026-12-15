@@ -362,7 +362,8 @@ function M.frame(b, ax, pressed, released)
     local held = {};
     for n in pairs(KEY) do held[n] = b[n]; end
     if lr then held.left, held.right = nil, nil; end
-    if next(pressed) or next(held) then M.padAt = M.sys.now(); end
+    -- (held keeps it in use only while it is: a button held on, or stuck, doesn't take it back from the mouse)
+    if next(pressed) or (next(held) and (M.padAt or 0) >= (M.otherAt or -1)) then M.padAt = M.sys.now(); end
     local tabsShown = M.tabsAt ~= nil and M.tabsAt == M.frameNo;   -- the window with the focus drew tabs last frame
     local subShown = M.subAt ~= nil and M.subAt == M.frameNo;     -- and a second row (W.padSubTabs)
     M.tabStep, M.subStep = 0, 0;

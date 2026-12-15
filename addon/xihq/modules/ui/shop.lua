@@ -33,6 +33,38 @@ local M = {
     onOpen = nil,      -- the UI: open its window
 };
 
+-- The game's own Buy / Sell menus (ROM/0/1.DAT): up only when XIHQ's window is off (M.enabled false: its
+-- setting, or XIHQ's windows off), the player's choice then (modules/ui/menugap).
+M.NATIVE = { shop = true, shopmain = true, shopbuy = true, shopsell = true };
+
+-- The backstop: the game's Buy / Sell up while XIHQ's Shop is on (0x03E got past it: the Shop turned on with the
+-- game's shop open, say). FFXiMain opens shopmain only from its 0x03E handler (dump 2026-12-14); shop, shopbuy
+-- and shopsell are shared with guild shops (guildsho, 0x086) and bazaars, so they're the shop's only over a
+-- shopmain. Each goes on no layer (ahgame's way: the game draws layers 0-8) and gets the game's own Esc
+-- (MenuInput, ahgame's INPUT) till the shop is shut; each gets its layer back as it closes.
+M.ROOT = 'shopmain';
+M.STEP = 0.2;          -- seconds between Escs
+M.ESC_TRIES = 12;
+M.held = nil;          -- { [name] = true }: the game's shop menus the backstop has now (modules/ui/menugap)
+M.backstop = nil;      -- { at, tries, layers = { [entry] = layer }, said }
+M.menus = function () return require('lib.nativehide').menus(); end   -- { { entry, name } }, bottom first
+M.mem = {
+    r8 = function (a) return ashita.memory.read_uint8(a); end,
+    w8 = function (a, v) ashita.memory.write_uint8(a, v); end,
+};
+M.inputAt = nil;       -- MenuInput's address, once looked for (false: not found)
+M.input = function (menu, key)
+    if M.inputAt == nil then
+        local ah = require('modules.ui.ahgame');
+        local ok, at = pcall(ah.find, ah.SIG.INPUT);
+        M.inputAt = ok and at and at ~= 0 and at or false;
+        if not M.inputAt then debug.log('shop: the game\'s menu input not found: no backstop'); end
+    end
+    if not M.inputAt then return false; end
+    require('modules.ui.ahgame').call.input(M.inputAt, menu, key);
+    return true;
+end
+
 M.NOSALE = 0x1000;     -- an item's flag: no shop buys it
 M.SOLD_MSG = 232;      -- 0x009's "you sell ..."
 M.WAIT = 3;            -- seconds without an answer: say so
@@ -145,8 +177,69 @@ local function sold(n, price)
     M.selling = nil;
 end
 
+---The backstop, every frame (see M.ROOT): the game's Buy / Sell kept hidden and shut while XIHQ's Shop is on.
+function M.guard()
+    local ah = require('modules.ui.ahgame');
+    local r8 = M.mem.r8;
+    local b = M.backstop;
+    local up, root, top = {}, false, nil;   -- entry -> closing
+    if M.enabled or b then
+        local ok, list = pcall(M.menus);
+        for _, m in ipairs(ok and list or {}) do
+            if M.NATIVE[m.name] then
+                local closing = r8(m.entry + ah.CLOSING) ~= 0 or r8(m.entry + ah.CLOSED) ~= 0;
+                up[m.entry] = closing;
+                if m.name == M.ROOT then root = true; end
+                if not closing then top = m.entry; end
+            end
+        end
+    end
+    local want = M.enabled and root;
+    if b then   -- layers back: gone (an opening sets its own), closing (it finishes closing only drawn), or let go
+        for entry, layer in pairs(b.layers) do
+            local closing = up[entry];
+            if closing == nil or closing or not want then
+                if closing ~= nil then M.mem.w8(entry + ah.LAYER, layer); end
+                b.layers[entry] = nil;
+            end
+        end
+    end
+    if not want or not top then
+        if b and next(b.layers) == nil then M.backstop, M.held = nil, nil; end
+        return;
+    end
+    if not b then
+        b = { at = -1, tries = 0, layers = {} };
+        M.backstop = b;
+        debug.log('shop: the game\'s Buy / Sell came up with XIHQ\'s Shop on: shut');
+    end
+    local now = M.now();
+    if b.tries < M.ESC_TRIES and (b.tries == 0 or now - b.at >= M.STEP or now < b.at) then
+        b.at, b.tries = now, b.tries + 1;
+        if not M.input(top, ah.ESC) then b.tries = M.ESC_TRIES; end
+    end
+    if b.tries >= M.ESC_TRIES and (now - b.at >= M.STEP or now < b.at or not M.inputAt) then
+        -- not shut (no way to, or it stays): shown again, the game's (a gap) till it closes; never hidden with its keys live
+        for entry, layer in pairs(b.layers) do M.mem.w8(entry + ah.LAYER, layer); end
+        b.layers, M.held = {}, nil;
+        if not b.said then b.said = true; debug.log('shop: the game\'s Buy / Sell did not shut: left shown'); end
+        return;
+    end
+    M.held = M.NATIVE;
+    for entry, closing in pairs(up) do
+        if not closing and b.layers[entry] == nil then
+            local layer = r8(entry + ah.LAYER);
+            if layer ~= ah.NO_LAYER then b.layers[entry] = layer; M.mem.w8(entry + ah.LAYER, ah.NO_LAYER); end
+        end
+    end
+end
+
 ---Every frame: a sale the server never confirmed is said to have failed.
 function M.tick()
+    if M.enabled or M.backstop then
+        local ok, err = pcall(M.guard);
+        if not ok then debug.log('shop: backstop: %s', tostring(err)); M.backstop, M.held = nil, nil; end
+    end
     local s = M.selling;
     if s and M.now() - (s.at or 0) > M.WAIT then
         M.selling = nil;

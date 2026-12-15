@@ -1,10 +1,10 @@
 --[[
-* XIHQ - HUD focus (Select in the world): the pad's hand on the HUD's own elements (the Duty List, minimap,
+* XIHQ - HUD focus (Select in the world): the pad's hand on the HUD's own elements (the Duty Tracker, minimap,
 * Treasure Pool, party list, Main Menu bar, target, hotbars...). Not the cross hotbar (nor the WXHB): its own
 * triggers and buttons drive it (its slots are drawn as the hotbars' are, so they'd say where they are too). The D-pad (or the left stick) goes to the nearest
 * element its way, A clicks it, X right-clicks it (its menu), as the mouse would; the hint pill and the pad's
 * tooltips show as in windows. It starts on the chat (its tab shown); Select steps to the next HUD element (the
-* chat, the minimap, the Duty List, then the rest, top-left first; round again). B or Start leaves (Start opens
+* chat, the minimap, the Duty Tracker, then the rest, top-left first; round again). B or Start leaves (Start opens
 * the Main Menu).
 *
 * Elements say where they are as they're drawn (widgets: W.navItem), whether or not ImGui focuses their window;

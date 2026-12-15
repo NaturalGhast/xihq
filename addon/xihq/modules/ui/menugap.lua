@@ -7,10 +7,14 @@
 * hidden for a HUD piece of its own (M.covered). Any other menu with the focus for M.SETTLE seconds, while
 * XIHQ's windows are on, is a gap. Menus reached from the game's own main menu are the player's choice (its
 * key with "'-' opens the System menu" off, or System > Original Main Menu): none of them is a gap until the
-* focus is back in the world.
+* focus is back in the world (for more than the frame the game has none, backing out of one: M.FREE_FOR).
 *
 * A gap menu is never hidden: XIHQ has no window for it, and hiding it would leave its keys live with nothing
 * on the screen. (Every menu XIHQ hides as a backstop is a covered one.)
+*
+* The game's own map (M.MAPS: /map, a macro, its main-menu entry) and what opens from it are the player's choice
+* too, as the main menu's: XIHQ's map is a window of its own (its key, M), and the game's has what XIHQ's hasn't
+* (its markers, its list of home points, survival guides and waypoints). Neither is a gap until back in the world.
 *
 * The hint: "Not in XI:HQ yet. Ctrl+Shift+X for the game's menus." for a few seconds, once a menu a session.
 *
@@ -65,6 +69,7 @@ M.STATIC = {
     passinpu = true,                                                -- a casket's lock (modules/ui/numbox)
     dead = true, resynus = true,                                    -- K.O. (windows/ko)
     loot = true, lootope = true,                                    -- the treasure pool (modules/ui/loot)
+    inspect = true,                                                 -- a player checked (windows/inspect)
     iteminfo = true, netstat = true, buff = true, partywin = true, targetwi = true, gaugewin = true,
     casttime = true, titlewin = true, helpwind = true,              -- HUD pieces (ui.NATIVE_HUD, MENU_HELP)
     mcr1pall = true, mcr2pall = true, mcr1long = true, mcr2long = true,   -- macro palettes (the hotbars)
@@ -128,6 +133,8 @@ local function fromModules(set)
     if ch then add(ch.MENU); add(ch.SERVER); end
     local cf = L['modules.ui.confirm'];
     if cf then add(cf.MENU); end
+    local cm = L['modules.ui.cmdmenu'];
+    if cm then addAll(cm.LISTS); end   -- the command menu's lists (Magic's): hidden and closed with it
     local keys = L['modules.keys.init'];
     if keys then addAll(keys.BACKSTOP); end
     local social = L['modules.ui.social'];
@@ -136,6 +143,13 @@ local function fromModules(set)
     if lsm then addAll(lsm.NATIVE); end
     local ahg = L['modules.ui.ahgame'];
     if ahg and ahg.active then addAll(ahg.NAMES); end   -- (the live game: XIHQ's window, or the player's choice)
+    local shop = L['modules.ui.shop'];
+    if shop and shop.enabled == false then addAll(shop.NATIVE); end   -- (XIHQ's Shop off: the game's, chosen)
+    if shop then addAll(shop.held); end   -- (XIHQ's Shop on: the game's, up anyway, hidden and shut: modules/ui/shop)
+    local bz = L['modules.ui.bazaar'];
+    if bz then addAll(bz.held); end   -- (a bazaar the game asked for: XIHQ's window; the game's list hidden and shut)
+    local guild = L['modules.ui.guild'];
+    if guild and guild.enabled == false then addAll(guild.NATIVE); end   -- (XIHQ's Guild Shop off: the game's, chosen)
 end
 
 ---Whether XIHQ covers the game menu name.
@@ -296,15 +310,22 @@ end
 -- ---------------------------------------------------------------- watching
 
 M.cur, M.curAt, M.fired, M.chosen = nil, 0, false, false;
+-- The game's map (the client's menu names): the player's choice, however it was opened, and what opens from it.
+-- (mapframe, drawn with it, is covered: events show it beside a choice, windows/talk's MAP.)
+M.MAPS = { map0 = true, mapv2 = true, mapv3 = true };
 
 -- The focus back in the world (or its chat line): a chosen chain ends.
 M.FREE = { [''] = true, inline = true, playermo = true, chatctrl = true };
 M.CHOSEN_FOR = 3;   -- seconds: a game menu the player chose (choose) opens within this
+-- seconds the focus stays in the world before a chosen chain ends: backing out of a menu (Esc), the game has no
+-- menu with the focus for a frame before the one under it has it again (retail, 2026-12-13: configwi '' socialme)
+M.FREE_FOR = 0.15;
 
 ---The game's own menu is about to open by the player's choice (a setting has XIHQ's window off: the auction
 ---counter, a shop, a trade): it and what opens from it aren't gaps.
 function M.choose()
-    if M.cur and not M.FREE[M.cur] then M.chosen = true; else M.chosenAt = M.now(); end
+    if M.cur and not M.FREE[M.cur] then M.chosen = true; end
+    M.chosenAt = M.now();   -- (also when an NPC's words close into the world before its menu opens)
 end
 
 ---A gap: the hint, and (reports on, not offered before) a record captured and offered.
@@ -332,15 +353,17 @@ function M.tick()
     if not (okA and on == true) then M.cur, M.fired, M.chosen = nil, false, false; return; end
     local okM, m = pcall(M.menu);
     if not okM or type(m) ~= 'string' then return; end
+    if m ~= M.cur and M.MAPS[m] then M.chosenAt = now; end   -- (the game's map: chosen, as below)
     if m ~= M.cur then
         M.cur, M.curAt, M.fired = m, now, false;
         -- the game's main menu, or a game menu the player chose (choose): what's opened from it is the player's
-        -- choice, until the focus is back in the world
-        if M.FREE[m] then M.chosen, M.freeAt = false, now;
+        -- choice, until the focus is back in the world (and stays there: M.FREE_FOR)
+        if M.FREE[m] then M.freeAt = now;
         elseif m == 'menuwind' or (M.chosenAt and now - M.chosenAt <= M.CHOSEN_FOR) then
             M.chosen, M.chosenAt = true, nil;   -- (taken: the chain lasts until the world)
         end
     end
+    if M.chosen and M.FREE[m] and now - M.curAt >= M.FREE_FOR then M.chosen = false; end
     if M.fired or M.chosen or now - M.curAt < M.SETTLE then return; end
     M.fired = true;
     if not M.covered(m) then M.gap(m); end
@@ -594,7 +617,7 @@ local function drawToast()
     local flags = bit.bor(ImGuiWindowFlags_NoDecoration or 0, ImGuiWindowFlags_NoSavedSettings or 0,
         ImGuiWindowFlags_NoFocusOnAppearing or 0, ImGuiWindowFlags_NoNav or 0, ImGuiWindowFlags_NoMove or 0,
         ImGuiWindowFlags_NoBackground or 0, ImGuiWindowFlags_NoScrollbar or 0);
-    imgui.PushStyleVar(ImGuiStyleVar_Alpha, a);
+    theme.pushAlpha(a);   -- (theme: its colours packed at this strength too)
     imgui.PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
     local ok, err = pcall(function ()
         if imgui.Begin('###xihq_menugap_hint', { true }, flags) then
@@ -630,7 +653,8 @@ local function drawToast()
         end
         imgui.End();
     end);
-    imgui.PopStyleVar(2);
+    imgui.PopStyleVar(1);
+    theme.popAlpha();
     if not ok then error(err, 0); end
 end
 

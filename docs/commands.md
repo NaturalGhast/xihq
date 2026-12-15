@@ -24,6 +24,7 @@ name before 0.9.0, still works through the beta.
 | `/xihq hudlayout [1-4]` | Opens HUD Layout. With a number, switches to that saved layout. `/xihq hud` works too. |
 | `/xihq win <name>` | Shows or hides one window: `character`, `inventory`, `actions`, `system`, `party`, `target`, `parameters`, `hotbar1` to `hotbar10`, `menubar`, and the others by their id. |
 | `/xihq zone [fade on\|off] [title on\|off\|show\|seconds]` | Zone changes: the fade out and in, and the zone name while loading. `title 2` keeps it 2 seconds once you're in; `title show` shows it for where you are now. |
+| `/xihq gains [on\|off\|test\|seconds]` | Pop-ups for items, gil and points you get. `test` shows a few; `6` keeps each 6 seconds. Placed in HUD Layout. |
 | `/xihq stop` | Stop every macro running. ([Macro lines](hotbars.md#macro-lines).) |
 | `/xihq targetmark [on\|off \| arrow\|ring\|self on\|off \| size 0.5-2 \| opacity 0.1-1 \| probe]` | The arrow over your target and the ring round it (also in Settings, Party & Targeting > Targeting). `self on` adds a ring under you. `probe` shows the size, height and ground the markers use for your target. |
 | `/xihq pad [on\|off]` | Controller mode on (Gamepad mode) or off (Mouse mode). Alone: the mode, and whether a pad is in use. See [Controller](controller.md). |
@@ -70,7 +71,7 @@ ask, unless you turn on automatic installs. Also in Configuration, Updates.
 | `/wiki` | The wiki's main page. |
 | `/wiki <t>` | Your target's page. Also `<bt>`, `<st>`, `<pet>`, `<p1>`-`<p5>` and the others the game knows. Players have none. |
 | Right-click, **Wiki** | On an item (Inventory, Armoury Chest), an action (Actions & Traits), or a monster or NPC (on the target bar): its page, or a search if there's no page of that name. |
-| Globe button | On the quest or mission picked in the [Journal](windows.md#the-journal), and on each [Duty List](windows.md#the-duty-list) entry: its page, or a search. |
+| Globe button | On the quest or mission picked in the [Journal](windows.md#the-journal), and on each [Duty Tracker](windows.md#the-duty-tracker) entry: its page, or a search. |
 | `/xihq wiki site classic\|bg\|ffxiclopedia\|horizon\|custom` | Which wiki: the Classic FFXI wiki (the default), BG Wiki, FFXIclopedia, the HorizonXI wiki, or your own (set its addresses in Configuration, Wiki). |
 
 ## Gear sets

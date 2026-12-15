@@ -6,7 +6,7 @@
 * left, then Current / Complete, then the one picked: its client and summary from the game's own log.
 * Missions: your current mission in each storyline the server reports, picked for its orders, chapter and
 * step. Mouse or keys: Up/Down move through a list, Left/Right switch Current / Complete. A picked quest or
-* mission has the wiki button (wikibtn, the Duty List's) just after its name; the pad's nav stops on it, A opens
+* mission has the wiki button (wikibtn, the Duty Tracker's) just after its name; the pad's nav stops on it, A opens
 * the page. Key items have none.
 --]]
 
@@ -425,7 +425,7 @@ end
 
 M.def = { id = 'journal', title = 'Journal', w = 980, h = 600, x = 0.22, y = 0.12, draw = draw };
 
----Opens on a quest ({ log, id, done }) or a mission (its storyline's name), picked (the Duty List's clicks).
+---Opens on a quest ({ log, id, done }) or a mission (its storyline's name), picked (the Duty Tracker's clicks).
 function M.show(what)
     if what.quest then
         local q = what.quest;

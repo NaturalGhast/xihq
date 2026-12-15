@@ -6,6 +6,9 @@
 * it in the same bag), or dragged onto the bag's tab
 * or button (the whole stack): modules/ui/bagmove. The title bar's button shows it as a list instead (one row an
 * item, sorted by its column headers): modules/ui/itemlist.
+* Stack (the footer, while any item is in part stacks that could be one): shows those items from every bag that can
+* be reached now, with Stack all; an item's menu has Stack too. Merged by the game's own moves and sorts, one at a
+* time: modules/ui/stacker.
 --]]
 
 local imgui = require('imgui');
@@ -19,8 +22,9 @@ local sorter = require('modules.ui.itemsort');
 local mover  = require('modules.ui.bagmove');
 local itemlist = require('modules.ui.itemlist');
 local bagfilter = require('modules.ui.bagfilter');
+local stacker = require('modules.ui.stacker');
 
-local V = { tab = 1, sub = {}, search = { '' }, note = nil };   -- note: the last move's line, { text, t, bad }
+local V = { tab = 1, sub = {}, search = { '' }, note = nil, stacks = false };   -- stacks: the split stacks shown   -- note: the last move's line, { text, t, bad }
 V.NOTE_FOR = 4;
 
 -- The tabs: one a bag, or a group of bags behind one tab with a small row of buttons to pick from it.
@@ -120,7 +124,7 @@ local function itemMenu(it, worn)
     if game.usable(it.res) then
         list[#list + 1] = { 'Use', function () useItem(it); end, act ~= 'use' and not (worn and game.charged(it.res)) };
     end
-    if it.bag == 0 and not worn then   -- Trade only with an NPC or a player targeted (Ex: not to a player)
+    if it.bag == 0 and not worn and (it.flags or 0) == 0 then   -- Trade only with an NPC or a player targeted (Ex: not to a player); not what is locked (bazaar)
         local trade = require('modules.ui.trade');
         local p = trade.partner();
         if p and (p.kind == 'npc' or trade.toPlayer(it)) then
@@ -136,6 +140,15 @@ local function itemMenu(it, worn)
         local can = mover.canSplit(it);
         list[#list + 1] = { 'Split...', function () require('modules.ui.windows.movecount').askSplit(it); end, not can };
     end
+    if not worn then   -- its part stacks merged (modules/ui/stacker)
+        local g = stacker.groupOf(it);
+        if g then
+            list[#list + 1] = { ('Stack (%d slot%s freed)'):format(g.freed, g.freed == 1 and '' or 's'), function ()
+                local ok, why = stacker.start({ g.id });
+                if not ok then V.note = { text = why, t = mover.now(), bad = true }; end
+            end, stacker.busy() };
+        end
+    end
     if not worn then   -- Drop: greyed where the game won't (modules/ui/dropitem)
         local can = require('modules.ui.dropitem').can(it);
         list[#list + 1] = { 'Drop...', function () require('modules.ui.windows.movecount').askDrop(it); end, not can };
@@ -148,6 +161,17 @@ local function itemMenu(it, worn)
         local okA, hb = pcall(require, 'modules.ui.windows.hotbar');
         if okA and hb.accepts(drag) then
             list[#list + 1] = { 'Set to cross hotbar...', function () require('modules.ui.windows.crossbar').placeMenu(drag); end };
+        end
+    end
+    -- every row acts on the item only while its slot still holds it (a menu left open can outlive it there)
+    for _, row in ipairs(list) do
+        local fn = row[2];
+        if type(fn) == 'function' then
+            row[2] = function (...)
+                local _, why = mover.live(it);
+                if why then V.note = { text = why, t = mover.now(), bad = true }; return; end
+                return fn(...);
+            end;
         end
     end
     list[#list + 1] = require('lib.wiki').menuItem(it.name, 'item');
@@ -345,7 +369,34 @@ local function draw(win)
     end
 
     local shown = {};
-    if query ~= '' then
+    local splits, freedAll = stacker.find();
+    if #splits == 0 and not stacker.busy() then V.stacks = false; end
+    if V.stacks then   -- the split stacks, an item's together, from every bag that can be reached now
+        for _, g in ipairs(splits) do
+            for _, it in ipairs(g.parts) do
+                if query == '' or it.name:lower():find(query, 1, true) then
+                    it.bagName = game.bagName(it.bag); shown[#shown + 1] = it;
+                end
+            end
+        end
+        -- the bar over them: how much merging frees, and Stack all
+        local bh = 22 * s;
+        local label = stacker.busy() and 'Stop' or 'Stack all';
+        local bw = W.measure(label, 13) + 30 * s;
+        local text = #splits == 0 and 'No split stacks.'
+            or ('%d item%s in split stacks: %d slot%s to free'):format(#splits, #splits == 1 and '' or 's', freedAll,
+                freedAll == 1 and '' or 's');
+        local _, th = W.measure(text, 13);
+        W.text(dl, x0 + 4 * s, cy + (bh - th) / 2, text, theme.C.text, 13);
+        if pill(dl, '##stackall', right - bw, cy, bw, bh, label) then
+            if stacker.busy() then stacker.stop();
+            else
+                local ok, why = stacker.start();
+                if not ok then V.note = { text = why, t = mover.now(), bad = true }; end
+            end
+        end
+        cy = cy + bh + 8 * s;
+    elseif query ~= '' then
         for _, g in ipairs(list) do
             for _, b in ipairs(g.bags) do
                 for _, it in ipairs(game.bagItems(b.id)) do
@@ -357,7 +408,7 @@ local function draw(win)
         shown = game.bagItems(bag.id);
     end
     local worn = game.equippedSet();
-    if hide then
+    if hide and not V.stacks then
         local keep = {};
         for _, it in ipairs(shown) do if not worn[it.bag * 1000 + it.index] then keep[#keep + 1] = it; end end
         shown = keep;
@@ -367,7 +418,7 @@ local function draw(win)
         cy = bagfilter.bar(dl, 'inventory', x0, cy, win.w - 14 * s, wm.S, wm.saved) + 8 * s;
         shown = bagfilter.apply(shown, bagfilter.state(wm.S, 'inventory'));
     end
-    shown = sorter.apply(shown, order, sorter.desc(wm.S, 'inventory'));
+    if not V.stacks then shown = sorter.apply(shown, order, sorter.desc(wm.S, 'inventory')); end
 
     -- the grid (or list): the only part that scrolls, its bar beside it; only rows in sight are drawn
     local size, gap = 44 * s, 6 * s;
@@ -401,10 +452,11 @@ local function draw(win)
     local gx, gy = imgui.GetCursorScreenPos();
     local pitch = size + gap;
     local per = math.max(1, math.floor((win.w - 14 * s + gap) / pitch));
-    local slots = query ~= '' and #shown or math.max(#shown, bag.max);
+    local slots = (query ~= '' or V.stacks) and #shown or math.max(#shown, bag.max);
     if asList and #shown == 0 then slots = 0; end
     if slots == 0 then
-        W.empty(gdl, gx + (win.w - 14 * s) / 2, gy + gh * 0.35, query ~= '' and 'Nothing found.' or 'Empty.');
+        W.empty(gdl, gx + (win.w - 14 * s) / 2, gy + gh * 0.35,
+            V.stacks and 'No split stacks.' or (query ~= '' and 'Nothing found.' or 'Empty.'));
         return;
     end
     if asList then
@@ -459,10 +511,34 @@ local function draw(win)
     W.text(dl, gx, ly + 1 * s, g, theme.C.accent, 15, 'number');
     local cx = gx + W.measure(g, 15, 'number') + 14 * s;
     if pill(dl, '##invcur', cx, ly, 80 * s, 22 * s, 'Currency') then wm.toggle('currency'); end
-    itemlist.footerButton(dl, 'inventory', cx + 86 * s, ly, wm.S, wm.saved);   -- Grid / List (the pad reaches it)
-    local note = V.note;
-    if note and mover.now() - note.t < V.NOTE_FOR then
-        W.textRight(dl, right - 4 * s, ly + 2 * s, note.text, note.bad and theme.C.orange or theme.C.dim, 13);
+    local lx = cx + 86 * s + itemlist.footerButton(dl, 'inventory', cx + 86 * s, ly, wm.S, wm.saved) + 6 * s;   -- Grid / List
+    -- Stack: while any item is in part stacks that could be one (or they're being merged); shows them
+    if #splits > 0 or stacker.busy() or V.stacks then
+        local label = V.stacks and 'Bags' or ('Stack +' .. freedAll);
+        local bw = W.measure(label, 13) + 26 * s;
+        if pill(dl, '##invstack', lx, ly, bw, 22 * s, label) then V.stacks = not V.stacks; end
+        if imgui.IsItemHovered() and not V.stacks then
+            W.tip({ { 'Split stacks', theme.C.title, 13 },
+                { ('%d item%s in part stacks; merged, %d slot%s free.'):format(#splits, #splits == 1 and '' or 's',
+                    freedAll, freedAll == 1 and '' or 's'), theme.C.dim, 12 } });
+        end
+        lx = lx + bw + 6 * s;
+    end
+    local note, sn = V.note, stacker.note;
+    if sn and (not note or sn.t > note.t) then note = sn; end
+    local done, all = stacker.progress();
+    local function fits(text, size) return right - 4 * s - W.measure(text, size) >= lx; end
+    if done then
+        local job = stacker.job;
+        local text = job.held and ('Waiting: ' .. job.held) or ('Stacking %d/%d...'):format(done, all);
+        if fits(text, 13) then W.textRight(dl, right - 4 * s, ly + 2 * s, text, theme.C.dim, 13); end
+    elseif note and mover.now() - note.t < V.NOTE_FOR then
+        if fits(note.text, 13) then
+            W.textRight(dl, right - 4 * s, ly + 2 * s, note.text, note.bad and theme.C.orange or theme.C.dim, 13);
+        end
+    elseif V.stacks then
+        local text = ('%d in split stacks'):format(#shown);
+        if fits(text, 14) then W.textRight(dl, right - 4 * s, ly + 2 * s, text, theme.C.dim, 14); end
     elseif query ~= '' then
         W.textRight(dl, right - 4 * s, ly + 2 * s, ('%d found in all bags'):format(#shown), theme.C.dim, 14);
     else

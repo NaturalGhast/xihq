@@ -774,6 +774,8 @@ function M.drawBattle(dl, b, a, sw, sh)
     words(dl, ls, x0 + 28 * s, y0 + (h - #ls * lh) / 2 + 2 * s, lh, M.ink(b.style), a, BSIZE);
 end
 
+local function flushScene() require('modules.ui.balloonscene').flush(); end
+
 ---Each frame: draws the balloons and the BattleTalk window (under XIHQ's windows) and drops those over.
 function M.draw()
     local t = M.now();
@@ -796,7 +798,7 @@ function M.draw()
             end
         end
     end
-    pcall(function () require('modules.ui.balloonscene').flush(); end);
+    pcall(flushScene);
     local bt = M.battle;
     if bt then
         M.next(bt, t);

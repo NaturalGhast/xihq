@@ -98,6 +98,7 @@ M.ACTIONS = {
     { id = 'win_journal',  group = 'Menus',    label = 'Journal (key items, quests)', own = true, key = 0x24 },   -- J
     { id = 'win_synth',    group = 'Menus',    label = 'Synthesis',             own = true, key = 0x31 },   -- N (FFXIV's Crafting Log)
     { id = 'win_currency', group = 'Menus',    label = 'Currency',              own = true, key = 0 },
+    { id = 'win_roe',      group = 'Menus',    label = 'Records of Eminence',   own = true, key = 0 },
     { id = 'win_gearsets', group = 'Menus',    label = 'Gear Set',              own = true, key = 0 },
     { id = 'win_trade',    group = 'Menus',    label = 'Trade (to the targeted NPC)', own = true, key = 0 },
     { id = 'win_social',   group = 'Menus',    label = 'Social',                own = true, key = 0x18 },   -- O: Player Search first
@@ -1012,6 +1013,7 @@ function M.pickState(e)
     if not e.data_raw then return false; end
     local p = ffi.cast('uint8_t*', e.data_raw);
     M.pollPicked = true;
+    M.captureStale();
     if M.capturing then
         for k = 1, 255 do
             if p[k] >= 0x80 then picked.state[k], picked.dik[k], picked.vk[k] = true, 0, 0;
@@ -1072,6 +1074,26 @@ local modOnly;   -- a modifier pressed with nothing else yet: let go alone, it i
 function M.startCapture(id, slot)
     M.capturing, M.captureSlot, M.captureNote = id, slot or 1, nil;
     before, modOnly = {}, nil;
+    M.captureAt, M.captureSeenAt = M.now(), M.now();
+end
+
+-- A pick nobody can see is dropped: its row not drawn for CAPTURE_UNSEEN seconds (the settings closed, another
+-- page), or no key for CAPTURE_MAX. Left running, every key stayed from the game and the next one pressed took a
+-- control from its owner (W: Move forward's), with nothing on the screen to say why (review H4, 2026-12-14).
+M.CAPTURE_UNSEEN, M.CAPTURE_MAX = 0.5, 10;
+
+---The Keys page drew the row being picked (each frame it does).
+function M.captureShown() M.captureSeenAt = M.now(); end
+
+---Drops a pick gone stale (above). True when it did.
+function M.captureStale()
+    if not M.capturing then return false; end
+    local now = M.now();
+    if now - (M.captureSeenAt or now) <= M.CAPTURE_UNSEEN and now - (M.captureAt or now) <= M.CAPTURE_MAX then
+        return false;
+    end
+    M.capturing, modOnly, M.captureNote = nil, nil, nil;
+    return true;
 end
 
 ---The next key pressed, with the modifiers held (Ctrl+Alt+X); a modifier pressed and let go alone is

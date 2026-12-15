@@ -54,7 +54,13 @@ the hotbars in [HUD Layout](hud-layout.md). A bar you've moved stays put; **Defa
 - With none left the slot greys out and its key does nothing.
 - **Gear** equips when pressed, in the first slot it fits. It greys out while it isn't in your
   Inventory or wardrobes.
-- **Gear with charges** (a Warp Ring): the first press equips it, the next uses it while worn.
+- **Gear with charges** (a Warp Ring): the first press equips it, the next uses it while worn. Its slot
+  shows the charges left and a recast sweep: the reuse time, and once worn, the wait before it can be
+  used. A macro with `/item "Warp Ring" <me>` shows the same sweep. With no charges left, worn, it greys out.
+  Its tooltip (also in the Inventory and Armoury) says *Ready*, *Next use 12:34*, *Equipped: ready in 8*
+  or *Ready 10 after equipping*, with *Charges 9/10*, and under it the item's reuse and equip wait
+  (*Reuse 20h*, *Equip wait 10s*). Worn, it's also on the right-click **Items** list
+  on yourself, with its wait.
 - **Gear sets**: drag one from the Gear Set List. See [Gear sets](gear-sets.md).
 
 **Use a slot**
@@ -398,7 +404,6 @@ in the Icon window copies them in. All of it: [Your own action icons](icons.md).
 ## Limits
 
 - Only bars 1 to 3 have slot keys to start (slots 1 to 10). The rest need keys from the Keybind page.
-- Gear with charges shows no charges or reuse time on its slot.
 - XI:HQ's macros are separate from the game's macro books. They're kept in XI:HQ's settings, not the
   game's files.
 - Skillchain windows follow the server's rules (a 10 second window that shortens with each step), but

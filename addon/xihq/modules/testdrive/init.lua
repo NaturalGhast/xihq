@@ -284,6 +284,90 @@ OPS.dropitem = {
         if c.age >= 6 then return false, ('%s: still %d after 6 s'):format(c.step.text, total); end
     end,
 };
+-- ---------------------------------------------------------------- stacks (modules/ui/stacker)
+
+local STACK_BAGS = { 0, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 1, 9, 2, 4 };
+---An item's stacks in every bag: 'bag:slot xcount ...' (case ignored), and a key that changes when they do.
+local function stacksOf(name)
+    local want, out = name:lower(), {};
+    local game = require('modules.ui.game');
+    for _, bag in ipairs(STACK_BAGS) do
+        local _, max = game.bagSize(bag);
+        if (max or 0) > 0 then
+            for _, it in ipairs(game.bagItems(bag)) do
+                if (it.name or ''):lower() == want then out[#out + 1] = ('%d:%d x%d'):format(bag, it.index, it.count or 1); end
+            end
+        end
+    end
+    local text = #out == 0 and 'none' or table.concat(out, ' ');
+    return text;
+end
+local function findIn(bag, name)
+    local want = name:lower();
+    for _, it in ipairs(require('modules.ui.game').bagItems(bag)) do
+        if (it.name or ''):lower() == want then return it; end
+    end
+end
+local function waitChange(c)
+    local now = stacksOf(c.step.text);
+    if now ~= c.before then return true, ('%s: %s -> %s'):format(c.step.text, c.before, now); end
+    if c.age >= 6 then return false, ('%s: still %s after 6 s'):format(c.step.text, now); end
+end
+OPS.split = {
+    start = function (c)
+        local ok, why = sameChar();
+        if not ok then return false, why; end
+        local it = findIn(c.step.bag, c.step.text);
+        if not it then return false, ('no "%s" in bag %d'):format(c.step.text, c.step.bag); end
+        c.before = stacksOf(c.step.text);
+        local sent, w = require('modules.ui.bagmove').split(it, c.step.count);
+        if not sent then return false, w; end
+    end,
+    poll = waitChange,
+};
+OPS.moveitem = {
+    start = function (c)
+        local ok, why = sameChar();
+        if not ok then return false, why; end
+        local it = findIn(c.step.from, c.step.text);
+        if not it then return false, ('no "%s" in bag %d'):format(c.step.text, c.step.from); end
+        c.before = stacksOf(c.step.text);
+        local sent, w = require('modules.ui.bagmove').move(it, c.step.to, math.min(c.step.count, it.count or 1));
+        if not sent then return false, w; end
+    end,
+    poll = waitChange,
+};
+OPS.stacks = { start = function (c) return true, c.step.text .. ': ' .. stacksOf(c.step.text); end };
+OPS.stack = {
+    start = function (c)
+        local ok, why = sameChar();
+        if not ok then return false, why; end
+        local st = require('modules.ui.stacker');
+        st.cache = nil;
+        local list, total = st.find();
+        local ids, plan = nil, {};
+        for _, g in ipairs(list) do plan[#plan + 1] = ('%s +%d home %d'):format(g.name, g.freed, g.home); end
+        c.plan = ('plan [%s] +%d'):format(table.concat(plan, '; '), total);
+        if c.step.text:lower() ~= 'all' then
+            local it = findIn(0, c.step.text);
+            local g = it and st.groupOf(it);
+            if not g then return false, ('"%s" in the Inventory is in no split stack (%s)'):format(c.step.text, c.plan); end
+            ids = { g.id };
+        end
+        local sent, w = st.start(ids);
+        if not sent then return false, ('%s (%s)'):format(w, c.plan); end
+    end,
+    poll = function (c)
+        local st = require('modules.ui.stacker');
+        if st.job then
+            if c.age >= 60 then st.stop(); return false, 'still stacking after 60 s: stopped'; end
+            return nil;
+        end
+        local note = st.note or { text = '?' };
+        return not note.bad, ('%s; "%s"'):format(c.plan, note.text);
+    end,
+};
+
 OPS.chatclose = {
     start = function (c)
         local ok, was = pcall(M.sys.chatClose);

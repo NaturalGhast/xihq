@@ -66,6 +66,7 @@ M.writeCode = function (at, bytes)
     return true;
 end
 M.addr = function (p) return tonumber(ffi.cast('uint32_t', p)); end
+M.ptr = function (a) return ffi.cast('void*', a); end
 M.patchesAllowed = function () return safemode.patchesAllowed(); end
 M.mismatch = function (feature, why) safemode.mismatch(feature, why); end
 M.FEATURE = 'Facing held while backing up';
@@ -98,7 +99,7 @@ function M.setup()
     if not okFfi then return false; end
     if not M.patchesAllowed() then debug.log('facinghold: patches off'); return false; end
     local ok, err = pcall(function ()
-        local sites = {};
+        local sites, olds = {}, {};
         for i, s in ipairs(M.SITES) do
             local okF, f = pcall(M.find, s.sig);
             if not okF or not f or f == 0 then
@@ -117,8 +118,22 @@ function M.setup()
                     pcall(M.mismatch, M.FEATURE, 'this game build differs (' .. s.name .. ')');
                     return;
                 end
+                olds[i] = to - 8 - (i - 1) * M.CODE;
             end
             sites[i] = at;
+        end
+        -- every site calling one stub left by an earlier load (an unload off the drawing thread leaves it, review
+        -- H1): that stub rewritten and its calls kept, no new memory each reload (the game's address space is tight)
+        local reuse = olds[1];
+        for i = 1, #M.SITES do if olds[i] == nil or olds[i] ~= reuse then reuse = nil; end end
+        if reuse then
+            local bytes = M.stub(reuse);
+            M.writeCode(reuse, bytes);
+            M.hook = { sites = sites, mem = M.ptr(reuse), base = reuse };
+            M.actor = 0;
+            debug.log('facinghold: taken over (%08X)', reuse);
+            pcall(safemode.patched, 'facinghold: taken over');
+            return;
         end
         local mem = M.alloc(128);
         if mem == nil then debug.log('facinghold: no memory for the stub'); return; end
@@ -175,14 +190,19 @@ function M.set(actor)
     return actor ~= 0;
 end
 
----Puts the game's code back as it was.
-function M.restore()
+---Puts the game's code back as it was. full: on the drawing thread (lib/drawthread). Off it (Ashita's unload
+---thread, while every actor's update runs through the 'draw' site) the stub only names no actor, so each site gives
+---the game's own answer, and stays: ten bytes rewritten there could be run half-written, or a return land inside
+---them, and a freed stub could be inside a call (review H1). The next load takes the sites over (their mark).
+function M.restore(full)
     local h = M.hook;
     if h then
         M.setActor(h.base, 0);
-        local back = true;
-        for i, at in ipairs(h.sites) do back = M.writeCode(at, M.SITES[i].orig) and back; end
-        if back then M.free(h.mem); end   -- (left in place if a site could not be put back)
+        if full then
+            local back = true;
+            for i, at in ipairs(h.sites) do back = M.writeCode(at, M.SITES[i].orig) and back; end
+            if back then M.free(h.mem); end   -- (left in place if a site could not be put back)
+        end
     end
     M.hook, M.actor, M.ready = nil, nil, nil;
 end

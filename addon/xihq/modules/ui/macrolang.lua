@@ -198,8 +198,8 @@ function M.words(s)
     return out;
 end
 
----A macro's text read: { lines = { { op, n, ... } }, errors = { { n, msg } } }.
-function M.parse(text)
+-- A macro's text read, afresh (M.parse keeps them).
+local function parseText(text)
     local prog = { lines = {}, errors = {} };
     local function err(n, msg) prog.errors[#prog.errors + 1] = { n = n, msg = msg }; end
     local stack = {};
@@ -274,6 +274,26 @@ function M.parse(text)
     table.sort(prog.errors, function (a, b) return a.n < b.n; end);
     return prog;
 end
+
+-- Texts read, kept by text (a hotbar's macros are read a few times a second for what they'd do): parse is
+-- the text's alone, and what it gives is only read. Started again past M.PARSED_MAX texts.
+M.PARSED_MAX = 256;
+local parsed, parsedN = {}, 0;
+
+---A macro's text read: { lines = { { op, n, ... } }, errors = { { n, msg } } }. The same table for the same
+---text: read it, never change it.
+function M.parse(text)
+    text = tostring(text or '');
+    local prog = parsed[text];
+    if prog then return prog; end
+    prog = parseText(text);
+    if parsedN >= M.PARSED_MAX then parsed, parsedN = {}, 0; end
+    parsed[text], parsedN = prog, parsedN + 1;
+    return prog;
+end
+
+---Texts kept read (for the specs).
+function M.parsedCount() return parsedN; end
 
 -- ------------------------------------------------------------------ placeholders
 

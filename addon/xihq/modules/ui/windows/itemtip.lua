@@ -180,9 +180,15 @@ M.readAugments = function (item, r)
     if not ok or type(itemdata) ~= 'table' or not itemdata.parse_augments then return nil; end
     return itemdata.parse_augments(item, r);
 end
-function M.augments(bag, index, r)
-    if not bag or not index or not M.isGear(r) then return nil; end
-    local okI, item = pcall(function () return AshitaCore:GetMemoryManager():GetInventory():GetContainerItem(bag, index); end);
+---extra: the item's extra data as the server sent it (another player's gear, checked), in place of bag and index.
+function M.augments(bag, index, r, extra)
+    if not M.isGear(r) then return nil; end
+    local okI, item;
+    if type(extra) == 'string' and #extra >= 12 then
+        okI, item = true, { Id = r.Id, Extra = extra };
+    elseif bag and index then
+        okI, item = pcall(function () return AshitaCore:GetMemoryManager():GetInventory():GetContainerItem(bag, index); end);
+    end
     if not okI or not item or not item.Extra then return nil; end
     local okA, list = pcall(M.readAugments, item, r);
     if not okA or type(list) ~= 'table' or #list == 0 then return nil; end
@@ -198,6 +204,35 @@ function M.augments(bag, index, r)
         end
     end
     return #out > 0 and out or nil;
+end
+
+---Gear with a timer (Warp Ring...): the line on its use, '(Next use 12:34', 'Ready'...) and its charges, as a
+---'pair' row (nil when its data can't be read), then what it is: its reuse and equip wait (and its charge limit
+---when the first row has none), a dim 'pair' row (nil with nothing to say); nil, nil for other items. From the
+---copy at o.bag / o.index, else the one that matters (worn, or soonest).
+function M.timerRow(r, o)
+    if not r or not game.charged(r) then return nil, nil; end
+    local ok, row, info = pcall(function ()
+        local ir = require('modules.ui.itemrecast');
+        local e = (o and o.bag and o.index) and ir.at(o.bag, o.index) or ir.best(r.Id);
+        local s = ir.now(e);
+        local reuse, equip, max = ir.limits(r);
+        local first;
+        if s then
+            local words, kind = ir.words(s);
+            local col = kind == 'good' and theme.C.good or (kind == 'bad' and theme.C.bad or theme.C.accent);
+            first = { rich = 'pair', words, ir.chargesText(s), lcol = col, rcol = theme.C.text };
+        end
+        local right = equip;
+        if not first and max then right = ('Charges %d'):format(max) .. (equip and ('  ·  ' .. equip) or ''); end
+        local second;
+        if reuse or right then
+            second = { rich = 'pair', reuse or right, reuse and right or nil, lcol = theme.C.dim, rcol = theme.C.dim };
+        end
+        return first, second;
+    end);
+    if not ok then return nil, nil; end
+    return row, info;
 end
 
 ---The difference shown after a main number: '(+n)' green when better, '(-n)' red when worse; lower is better
@@ -222,7 +257,7 @@ end
 
 ---The tooltip's rows for an item (r: its resource). o: { note (a line under what it is), count (the stack),
 ---hint = text or { text, colour } (what a click does), compare = an item worn ({ name, res }) or false,
----worn (it is worn), bag, index (where it is: for augments) }. Returns rows, opts for W.tip.
+---worn (it is worn), bag, index (where it is: for augments), extra (its extra data: gear checked, for augments) }. Returns rows, opts for W.tip.
 function M.lines(r, o)
     o = o or {};
     if not r then return { { o.note or 'Unknown item', theme.C.dim } }, nil; end
@@ -245,6 +280,9 @@ function M.lines(r, o)
     end
     add({ rich = 'pair', M.category(r), count });
     if o.note then add({ o.note, theme.C.dim, 12 }); end
+    local timer, limits = M.timerRow(r, o);   -- gear you use: when it can be used, its charges, its reuse and wait
+    if timer then add(timer); end
+    if limits then add(limits); end
     local d = M.parse(game.text(r.Description));
     local gear = M.isGear(r);
     local job, level = M.me();
@@ -280,7 +318,7 @@ function M.lines(r, o)
             end
             for _, t in ipairs(d.text) do add(M.textRow(t)); end
         end
-        local augs = M.augments(o.bag, o.index, r);
+        local augs = M.augments(o.bag, o.index, r, o.extra);
         if augs then
             add({ rich = 'section', 'Augments' });
             local cols = { rich = 'cols' };

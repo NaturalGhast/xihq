@@ -38,6 +38,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.areamap').def);
     wm.register(require('modules.ui.windows.journal').def);
     wm.register(require('modules.ui.windows.currency').def);
+    wm.register(require('modules.ui.windows.roe').def);
     wm.register(require('modules.ui.windows.sysconfig').def);
     wm.register(require('modules.ui.windows.system').def);
     wm.register(require('modules.ui.windows.xihqconfig').def);
@@ -52,6 +53,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.pinvite').def);
     wm.register(require('modules.ui.windows.auction').def);
     wm.register(require('modules.ui.windows.shop').def);
+    wm.register(require('modules.ui.windows.guild').def);
     wm.register(require('modules.ui.windows.gearsets').def);
     wm.register(require('modules.ui.windows.logout').def);
     wm.register(require('modules.ui.windows.confirm').def);
@@ -62,6 +64,8 @@ local function registerAll()
     wm.register(require('modules.ui.windows.movecount').def);
     wm.register(require('modules.ui.windows.delivery').def);
     wm.register(require('modules.ui.windows.loot').def);
+    wm.register(require('modules.ui.windows.gains').def);
+    wm.register(require('modules.ui.windows.inspect').def);
     wm.register(require('modules.ui.windows.help').def);
     wm.register(require('modules.ui.windows.duty').def);
 end
@@ -76,6 +80,10 @@ local function ptradeOn(settings)
     require('modules.ui.auction').enabled = on and settings.own_auction ~= false;
     -- and NPC shops (the AFK bazaar sellers too): XIHQ's Shop window instead of the game's Buy / Sell
     require('modules.ui.shop').enabled = on and settings.own_shop ~= false;
+    -- and a bazaar opened through the game's own player menu: XIHQ's Bazaar window
+    require('modules.ui.bazaar').enabled = on;
+    -- and guild shops: XIHQ's Guild Shop window instead of the game's guildsho
+    require('modules.ui.guild').enabled = on and rawget(settings, 'own_guild') ~= false;
 end
 
 M.ownWindows = ptradeOn;   -- the settings changed: trade / auction / shop are XIHQ's or the game's
@@ -104,6 +112,8 @@ function M.init(settings, opts)
     journal.S, journal.saved = settings, opts.save;
     local currency = require('modules.ui.currency');
     currency.S, currency.saved = settings, opts.save;
+    local roe = require('modules.ui.roe');
+    roe.S, roe.saved = settings, opts.save;
     minimap.S, minimap.saved = settings, opts.save;
     require('modules.ui.gearsets').init(settings, opts.save);
     if opts.cameraView then minimap.cameraView = opts.cameraView; end
@@ -126,6 +136,10 @@ function M.init(settings, opts)
     ptrade.onOpen = function () wm.open('ptrade'); end
     require('modules.ui.auction').onOpen = function () wm.open('auction'); end
     require('modules.ui.shop').onOpen = function () require('modules.ui.windows.shop').opened(wm); end
+    require('modules.ui.bazaar').onAdopt = function () require('modules.ui.windows.bazaar').adopted(wm); end
+    local guild = require('modules.ui.guild');
+    guild.onOpen = function () require('modules.ui.windows.guild').opened(wm); end
+    guild.S, guild.saved = settings, opts.save;
     ptrade.tell = function (text) game.say(text); end
     ptradeOn(settings);
     -- the search server: where the game's own is (settings.ah_host / ah_port when it is elsewhere)
@@ -149,6 +163,11 @@ function M.init(settings, opts)
     require('modules.ui.windows.delivery').init(wm);
     -- the treasure pool: XIHQ's window, opened by a drop (the game's own pool never shows)
     require('modules.ui.windows.loot').init(settings);
+    -- items, gil and points gained: pop-ups (modules/ui/gains)
+    require('modules.ui.windows.gains').init(settings);
+    -- a player checked: XIHQ's Check window (the game's own check menus never show)
+    require('modules.ui.windows.inspect').init(wm);
+    require('modules.ui.inspect').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
     require('modules.ui.moogle').tap = function (dik, polls) if opts.keys then opts.keys.tap(dik, polls); end end;
     -- K.O.: XIHQ's box in place of the game's; Return to Home Point presses Enter for the game's K.O. menu
     local ko = require('modules.ui.windows.ko');
@@ -170,6 +189,7 @@ function M.settingsChanged(settings)
     talk.S = settings;
     require('modules.ui.journal').S = settings;
     require('modules.ui.currency').S = settings;
+    require('modules.ui.roe').S = settings;
     minimap.S = settings;
     require('modules.ui.gearsets').S = settings;
     wm.S = settings;
@@ -183,6 +203,8 @@ function M.settingsChanged(settings)
     pcall(require('modules.ui.windows.macroedit').reset);   -- the macro being edited was the last character's
     require('modules.ui.zoning').S = settings;
     require('modules.ui.windows.loot').S = settings;
+    require('modules.ui.gains').S = settings;
+    pcall(require('modules.ui.gains').reset);
     ptradeOn(settings);
     -- the game controls XIHQ takes over with these settings (Confirm, Tab, '-': M.owns): the keys were built
     -- before them on a settings switch (a login), from the ones before
@@ -237,8 +259,9 @@ function M.nativeHidden(focus)
     local asking = require('modules.ui.confirm').shown() and { comyn = true } or nil;
     -- the game's line /befriend opens for its request: XIHQ's box asks Send / Cancel (modules/ui/friends)
     local okBf, bf = pcall(function () return require('modules.ui.friends').asking ~= nil; end);
-    -- the game's command menu (and its battle form): never drawn while XIHQ is on (modules/ui/cmdmenu)
-    local base = { [require('modules.ui.cmdmenu').MENU] = true };
+    -- the game's command menu (and its battle form), and a list opened from it: never drawn while XIHQ is on
+    -- (modules/ui/cmdmenu)
+    local base = require('modules.ui.cmdmenu').hidden(focus);
     if asking then base.comyn = true; end
     if okBf and bf then base[require('modules.ui.friends').LINE] = true; end
     -- the server's menu: XIHQ's choice box asks it (the game's shows only when XIHQ couldn't read it)
@@ -248,6 +271,9 @@ function M.nativeHidden(focus)
     if ko.up() then base.dead = true; base[ko.RAISE] = true; end   -- and its raise menu (resynus)
     -- the game's treasure pool and its Lot / Pass box: XIHQ's Treasure Pool takes their place (modules/ui/loot)
     for n in pairs(require('modules.ui.loot').NATIVE) do base[n] = true; end
+    -- the game's check (a player's gear and comment): XIHQ's Check takes its place (modules/ui/inspect)
+    local okIn, insp = pcall(function () return require('modules.ui.inspect').hidden(); end);
+    if okIn and insp then for n in pairs(insp) do base[n] = true; end end
     -- the game's search and blacklist menus: XIHQ's Social takes their place (modules/ui/social)
     local soc = require('modules.ui.social');   -- (the live game: some stay the game's own, soc.leftToGame)
     for n in pairs(soc.NATIVE) do if not soc.leftToGame(n) then base[n] = true; end end
@@ -270,9 +296,14 @@ function M.nativeHidden(focus)
             for n in pairs(h.names) do hide[n] = true; end
         end
     end
-    -- the game's item info in an event: hidden while XIHQ asks its choices (talk on, none left to the game)
+    -- the game's item info in an event: hidden only while XIHQ asks its choices (talk on, none left to the game)
+    -- and its box shows that item itself (choice.coversInfo: an item picked or listed). Any other is drawn: an
+    -- item the event builds (an augmented Ambuscade cape's new stats), which XIHQ can't show from the item's id.
     local xihqTalks = event and talk.enabled() and not talk.choice.leftToGame;
-    if xihqTalks then hide.iteminfo = true; end
+    if xihqTalks then
+        local okC, covers = pcall(talk.choice.coversInfo);
+        if okC and covers then hide.iteminfo = true; end
+    end
     -- the top bar: with no game menu of its own up (the chat line and command menu don't count), or with one
     -- XIHQ keeps from being drawn (a macro palette while Ctrl / Alt is held, an event's choice XIHQ asks, the
     -- event's wait box while XIHQ has its words)
@@ -332,6 +363,7 @@ function M.onAction(id, shift, targeting)
     elseif id == 'win_journal' then wm.toggle('journal');
     elseif id == 'win_synth' then wm.toggle('synth');
     elseif id == 'win_currency' then wm.toggle('currency');
+    elseif id == 'win_roe' then wm.toggle('roe');
     elseif id == 'win_social' then wm.toggle('social');
     elseif id == 'win_linkshell' then wm.toggle('linkshell');
     elseif id == 'win_gearsets' then require('modules.ui.windows.gearsets').toggle();
@@ -523,6 +555,7 @@ local drawFrame;
 function M.draw(scale)
     local game = require('modules.ui.game');
     game.beginFrame();
+    pcall(theme.frame);   -- (the style alpha this frame begins with: colours packed in Lua, theme.luaU32)
     local ok, err = pcall(drawFrame, scale);
     game.endFrame();
     if not ok then error(err, 0); end
@@ -536,6 +569,7 @@ drawFrame = function (scale)
     end);
     pcall(require('modules.ui.journal').tick);  -- saves the quest logs a zone-in brought
     pcall(require('modules.ui.currency').tick); -- saves the currencies the server sent
+    pcall(require('modules.ui.roe').tick);      -- saves the Records of Eminence the server sent
     pcall(require('modules.ui.interact').tick); -- talking / attacking a moment after targeting
     pcall(require('modules.ui.synth').tick);    -- repeats, and the end of a synthesis the server forgot
     pcall(require('modules.ui.ahsearch').tick); -- the auction house's lists from the search server
@@ -543,6 +577,8 @@ drawFrame = function (scale)
     if not okAg and not M.ahgameWarned then M.ahgameWarned = true; debug.log('ahgame: %s', tostring(errAg)); end
     pcall(require('modules.ui.bazaar').tick);   -- someone's bazaar: they left, or you walked away
     pcall(require('modules.ui.shop').tick);     -- a sale the shop never took
+    pcall(require('modules.ui.guild').tick);    -- a guild's answer that never came
+    pcall(require('modules.ui.gains').tick);    -- bag changes settled into pop-ups; old ones gone
     if M.S and M.S.enabled then pcall(M.keepTrade); end
     -- logging out: XIHQ's box while its windows are on (not in classic mode); the count, or its end
     local logout = require('modules.ui.logout');
@@ -565,6 +601,15 @@ drawFrame = function (scale)
     if M.S and M.S.enabled then
         local okAs, errAs = pcall(require('modules.ui.itemsort').tick, M.S);
         if not okAs and not M.stackWarned then M.stackWarned = true; debug.log('itemsort: %s', tostring(errAs)); end
+    end
+    -- Stack: split stacks being merged, one request at a time (modules/ui/stacker); runs with the window shut too
+    local stacker = package.loaded['modules.ui.stacker'];
+    if stacker and stacker.job then
+        local okSk, errSk = pcall(stacker.tick);
+        if not okSk then
+            pcall(stacker.stop, 'Stopped.');
+            if not M.stackerWarned then M.stackerWarned = true; debug.log('stacker: %s', tostring(errSk)); end
+        end
     end
     -- NPC dialogue: up during events, when the other windows are not
     local okT, errT = pcall(talk.tick);

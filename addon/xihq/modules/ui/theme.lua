@@ -202,7 +202,50 @@ end
 
 -- (ImGui reads the colour as it's asked: one table serves every call; colours are asked thousands of times a frame)
 local RGBA, WHITE = { 0, 0, 0, 1 }, { 1, 1, 1, 1 };
+
+-- Colours packed in Lua (M.luaU32, /xihq debug colours): each was a call into ImGui through Ashita's bindings,
+-- hundreds a frame. ImGui's GetColorU32 of an RGBA multiplies its alpha by the style alpha, so XIHQ keeps that
+-- itself: the frame's (M.frame) and what XIHQ pushes (M.pushAlpha / M.popAlpha: the cross hotbar's transparency,
+-- the gains pop-ups, the menu-gap hint). Anything else in charge of GetColorU32 (the zone fade, modules/ui/fade;
+-- tests' stand-ins) is asked as before.
+M.luaU32 = false;
+local IMGUI_U32 = imgui.GetColorU32;
+local alphaBase, alphaNow, alphas = 1, 1, {};
+local floor = math.floor;
+local function byte(v)
+    if v ~= v or v <= 0 then return 0; end   -- (NaN, below: 0)
+    if v >= 1 then return 255; end
+    return floor(v * 255 + 0.5);
+end
+---Packed as ImGui's ColorConvertFloat4ToU32 does (0xAABBGGRR, each saturated, times 255, rounded).
+function M.pack(r, g, b, a)
+    return byte(a) * 16777216 + byte(b) * 65536 + byte(g) * 256 + byte(r);
+end
+---Starts a frame: the style alpha ImGui has (1 unless something else changed it), what XIHQ pushed let go.
+function M.frame()
+    local ok, st = pcall(imgui.GetStyle);
+    local a = ok and type(st) ~= 'boolean' and st and tonumber(st.Alpha) or 1;
+    alphaBase, alphaNow = a, a;
+    for i = #alphas, 1, -1 do alphas[i] = nil; end
+end
+---ImGui's style alpha set to a (as PushStyleVar(Alpha) does: set, not multiplied) until M.popAlpha.
+function M.pushAlpha(a)
+    imgui.PushStyleVar(ImGuiStyleVar_Alpha, a);
+    alphas[#alphas + 1] = alphaNow;
+    alphaNow = a;
+end
+function M.popAlpha()
+    imgui.PopStyleVar(1);
+    local n = #alphas;
+    if n > 0 then alphaNow = alphas[n]; alphas[n] = nil; else alphaNow = alphaBase; end
+end
+---The style alpha XIHQ knows of now.
+function M.alpha() return alphaNow; end
+
 function M.u32(c, a)
+    if M.luaU32 and imgui.GetColorU32 == IMGUI_U32 then
+        return M.pack(c[1], c[2], c[3], (a or 1) * (c[4] or 1) * alphaNow);
+    end
     RGBA[1], RGBA[2], RGBA[3], RGBA[4] = c[1], c[2], c[3], (a or 1) * (c[4] or 1);
     return imgui.GetColorU32(RGBA);
 end
@@ -210,6 +253,7 @@ end
 ---White, as an image's tint: through ImGui, so a faded part (style Alpha, the cross hotbar's transparency) fades
 ---its pictures too.
 function M.white()
+    if M.luaU32 and imgui.GetColorU32 == IMGUI_U32 then return M.pack(1, 1, 1, alphaNow); end
     local ok, c = pcall(imgui.GetColorU32, WHITE);
     return ok and c or 0xFFFFFFFF;
 end
@@ -271,13 +315,32 @@ end
 
 ---Draws a piece stretched over a box. Returns false when the piece isn't there (draw something else).
 ---flip: mirrored left to right (a right end made from a left one); 'v': upside down.
+-- Points handed to ImGui's image calls, kept (ImGui copies them): a slot draws several pieces a frame.
+local IA, IB, IUA, IUB = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
+local QA, QB, QC, QD = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
+local QUA, QUB, QUC, QUD = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
+local function image(dl, ptr, x0, y0, x1, y1, u0, v0, u1, v1, col)
+    IA[1], IA[2], IB[1], IB[2] = x0, y0, x1, y1;
+    IUA[1], IUA[2], IUB[1], IUB[2] = u0, v0, u1, v1;
+    dl:AddImage(ptr, IA, IB, IUA, IUB, col);
+end
+
 function M.piece(dl, ref, x0, y0, x1, y1, col, index, flip)
     local tex, u0, v0, u1, v1 = piece(ref, index);
     if not tex then return false; end
     if flip == 'v' then v0, v1 = v1, v0; elseif flip then u0, u1 = u1, u0; end
-    dl:AddImage(tex.ptr, { x0, y0 }, { x1, y1 }, { u0, v0 }, { u1, v1 }, col or M.white());
+    image(dl, tex.ptr, x0, y0, x1, y1, u0, v0, u1, v1, col or M.white());
     return true;
 end
+
+-- (nineOf: one span cut to the clip's, the texture's with it; nil when nothing of it is left)
+local function cut(lo, hi, tlo, thi, clo, chi)
+    local nlo, nhi = math.max(lo, clo), math.min(hi, chi);
+    if nhi <= nlo or hi <= lo then return nil; end
+    local f = (thi - tlo) / (hi - lo);
+    return nlo, nhi, tlo + (nlo - lo) * f, tlo + (nhi - lo) * f;
+end
+local NX, NY, NU, NV = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 };
 
 ---Draws one piece as nine: its corners kept at size (e: left, top, right, bottom in its 100% pixels, at
 ---s), its edges and middle stretched over the box. clip: { x0, y0, x1, y1 } draws only what falls in it.
@@ -285,27 +348,22 @@ function M.nineOf(dl, ref, index, x0, y0, x1, y1, e, s, col, clip)
     local tex, u0, v0, u1, v1, pw, ph = piece(ref, index);
     if not tex then return false; end
     local du, dv = (u1 - u0) / pw, (v1 - v0) / ph;
-    local xs = { x0, x0 + e[1] * s, x1 - e[3] * s, x1 };
-    local ys = { y0, y0 + e[2] * s, y1 - e[4] * s, y1 };
-    local us = { u0, u0 + e[1] * du, u1 - e[3] * du, u1 };
-    local vs = { v0, v0 + e[2] * dv, v1 - e[4] * dv, v1 };
+    local xs, ys, us, vs = NX, NY, NU, NV;
+    xs[1], xs[2], xs[3], xs[4] = x0, x0 + e[1] * s, x1 - e[3] * s, x1;
+    ys[1], ys[2], ys[3], ys[4] = y0, y0 + e[2] * s, y1 - e[4] * s, y1;
+    us[1], us[2], us[3], us[4] = u0, u0 + e[1] * du, u1 - e[3] * du, u1;
+    vs[1], vs[2], vs[3], vs[4] = v0, v0 + e[2] * dv, v1 - e[4] * dv, v1;
     col = col or M.white();
     for r = 1, 3 do
         for c = 1, 3 do
             local a0, b0, a1, b1 = xs[c], ys[r], xs[c + 1], ys[r + 1];
             local p0, q0, p1, q1 = us[c], vs[r], us[c + 1], vs[r + 1];
             if clip then   -- cut to the clip box, the texture with it
-                local function cut(lo, hi, tlo, thi, clo, chi)
-                    local nlo, nhi = math.max(lo, clo), math.min(hi, chi);
-                    if nhi <= nlo or hi <= lo then return nil; end
-                    local f = (thi - tlo) / (hi - lo);
-                    return nlo, nhi, tlo + (nlo - lo) * f, tlo + (nhi - lo) * f;
-                end
                 local na0, na1, np0, np1 = cut(a0, a1, p0, p1, clip[1], clip[3]);
                 local nb0, nb1, nq0, nq1 = cut(b0, b1, q0, q1, clip[2], clip[4]);
-                if na0 and nb0 then dl:AddImage(tex.ptr, { na0, nb0 }, { na1, nb1 }, { np0, nq0 }, { np1, nq1 }, col); end
+                if na0 and nb0 then image(dl, tex.ptr, na0, nb0, na1, nb1, np0, nq0, np1, nq1, col); end
             elseif a1 > a0 and b1 > b0 then
-                dl:AddImage(tex.ptr, { a0, b0 }, { a1, b1 }, { p0, q0 }, { p1, q1 }, col);
+                image(dl, tex.ptr, a0, b0, a1, b1, p0, q0, p1, q1, col);
             end
         end
     end
@@ -318,11 +376,13 @@ function M.pieceAt(dl, ref, index, ax, ay, ox, oy, k, angle, col)
     local tex, u0, v0, u1, v1, w, h = piece(ref, index);
     if not tex then return false; end
     local c, s = math.cos(angle or 0), math.sin(angle or 0);
-    local function at(px, py)
+    local function at(p, px, py)
         local dx, dy = (px - ox) * k, (py - oy) * k;
-        return { ax + dx * c - dy * s, ay + dx * s + dy * c };
+        p[1], p[2] = ax + dx * c - dy * s, ay + dx * s + dy * c;
+        return p;
     end
-    dl:AddImageQuad(tex.ptr, at(0, 0), at(w, 0), at(w, h), at(0, h), { u0, v0 }, { u1, v0 }, { u1, v1 }, { u0, v1 },
+    QUA[1], QUA[2], QUB[1], QUB[2], QUC[1], QUC[2], QUD[1], QUD[2] = u0, v0, u1, v0, u1, v1, u0, v1;
+    dl:AddImageQuad(tex.ptr, at(QA, 0, 0), at(QB, w, 0), at(QC, w, h), at(QD, 0, h), QUA, QUB, QUC, QUD,
         col or M.white());
     return true;
 end
@@ -374,11 +434,23 @@ function M.tiled(dl, ref, x0, y0, x1, y1, s, rx, ry, col, index)
     return tiledWith(dl, tex, u0, v0, u1, v1, w, h, x0, y0, x1, y1, s, rx, ry, col);
 end
 ---(M.tiled with the piece already looked up)
+M.TILES_FROM = 8;   -- tiles in a box from which the piece is drawn from its texture made repeated (gfx.tiled)
+M.bakeTiles = true;
 tiledWith = function (dl, tex, u0, v0, u1, v1, w, h, x0, y0, x1, y1, s, rx, ry, col)
     col = col or M.white();
     local tw = rx and math.max(4, w * s) or (x1 - x0);
     local th = ry and math.max(4, h * s) or (y1 - y0);
     if not (x1 - x0 > 0.01 and y1 - y0 > 0.01) then return true; end   -- nothing to cover (or not a number)
+    -- many tiles: the piece made repeated once (gfx.tiled), its tile that many pieces big; the same pixels
+    if M.bakeTiles and tex.path and w * s >= 4 and h * s >= 4
+            and (x1 - x0) / tw * ((y1 - y0) / th) >= M.TILES_FROM then
+        local big, nx, ny = gfx.tiled(tex, u0, v0, u1, v1, rx, ry);
+        if big then
+            tex, u0, v0, u1, v1 = big, 0, 0, 1, 1;
+            if rx then tw = tw * nx; end
+            if ry then th = th * ny; end
+        end
+    end
     -- a box too big for tiles: none (the loops below could go on for ever)
     if not ((x1 - x0) / tw * ((y1 - y0) / th) <= 16384) then return false; end
     local addImage, ptr = dl.AddImage, tex.ptr;   -- (looked up once: Ashita's draw list makes a function each time)

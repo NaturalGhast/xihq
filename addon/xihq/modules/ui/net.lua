@@ -1,5 +1,5 @@
 --[[
-* XIHQ - the windows' packets: Synthesis, bazaars, player trade, party invites, the auction house, shops, the Delivery Box and the treasure pool each see what
+* XIHQ - the windows' packets: Synthesis, bazaars, player trade, party invites, the auction house, shops, guild shops, the Delivery Box, the treasure pool and gear timers each see what
 * comes in and goes out. One fails, the others still run.
 --]]
 
@@ -7,10 +7,11 @@ local debug = require('lib.debug');
 
 local M = {};
 
-M.MODS = { 'modules.ui.synth', 'modules.ui.bazaar', 'modules.ui.ptrade', 'modules.ui.pinvite', 'modules.ui.auction', 'modules.ui.shop',
+M.MODS = { 'modules.ui.synth', 'modules.ui.bazaar', 'modules.ui.ptrade', 'modules.ui.pinvite', 'modules.ui.auction', 'modules.ui.shop', 'modules.ui.guild',
     'modules.ui.weather', 'modules.ui.casting', 'modules.ui.skillchain',
     'modules.ui.statuses', 'modules.ui.levels', 'modules.ui.zoning', 'modules.ui.logout', 'lib.session',
-    'modules.ui.delivery', 'modules.ui.loot', 'modules.ui.fame', 'modules.ui.social', 'modules.ui.linkshell' };
+    'modules.ui.delivery', 'modules.ui.loot', 'modules.ui.gains', 'modules.ui.fame', 'modules.ui.social', 'modules.ui.linkshell',
+    'modules.ui.itemrecast', 'modules.ui.inspect' };
 
 local warned = {};
 local function each(fn, e)

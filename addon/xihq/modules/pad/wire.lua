@@ -390,6 +390,9 @@ function M.settingsChanged(s)
 end
 
 function M.unload()
+    -- the pad cursor's A / X held as a mouse button (Windows-wide): let go, or it stays down on the whole desktop
+    -- until a real click (review M3)
+    pcall(function () if pad.vcursor then pad.vcursor.letGo(); end end);
     pcall(nav.leave);
     pcall(nav.unshim);
 end

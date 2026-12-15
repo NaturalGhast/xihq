@@ -11,7 +11,7 @@ its title bar and resized from the gold corner at its bottom right. **Esc** clos
 | Key | Window |
 | --- | --- |
 | C | **Character**. Your attributes on a panel to the left. Your gear in two columns on the right, either side of your job's crest, race, nation, rank, title and weapon. Click a slot for other gear for it, double-click to take a piece off, or drag a piece to another slot, to the Inventory or Armoury (takes it off) or onto a hotbar. Drop gear on a slot to wear it. Tabs for **Profile**, **Classes/Jobs**, **Skills**, **Merits** and **Reputation**. |
-| I | **Inventory**. Bags as tabs, items as icons. Double-click to use or equip, right-click for more, search every bag. Gear you're wearing has an **E** (or hide it with *Hide equipped*). The order dropdown shows items by **Type**, **Name**, **Level**, **Stack** or **Newest** (a view: nothing moves), and **Sort** has the server merge part stacks in the open bag. **Auto-stack** (in the same dropdown, off to start) merges them when two part stacks of an item turn up, never in a fight, an event or a trade. An item moved into a bag joins a part stack of it there at once; a **Split** stays split. The Mog Safe, Storage and Locker sort only in the Mog House. **Grid / List** in the footer (or **Items shown as** under HUD & Windows > Bags) shows the bag as a list: Item, Type, Lv and Qty headers sort it (click again for the other way), with the Auction House's filters over it. **Move to...** on an item's menu sends it from any bag to any other (Sack to Case straight), or drag it onto a bag's tab; the Mog Safe, Storage and Locker only in the Mog House, the Wardrobes gear only. **Split...** makes a new stack of some of a stack, in the same bag. |
+| I | **Inventory**. Bags as tabs, items as icons. Double-click to use or equip, right-click for more, search every bag. Gear you're wearing has an **E** (or hide it with *Hide equipped*). The order dropdown shows items by **Type**, **Name**, **Level**, **Stack** or **Newest** (a view: nothing moves), and **Sort** has the server merge part stacks in the open bag. **Auto-stack** (in the same dropdown, off to start) merges them when two part stacks of an item turn up, never in a fight, an event or a trade. An item moved into a bag joins a part stack of it there at once; a **Split** stays split. The Mog Safe, Storage and Locker sort only in the Mog House. **Grid / List** in the footer (or **Items shown as** under HUD & Windows > Bags) shows the bag as a list: Item, Type, Lv and Qty headers sort it (click again for the other way), with the Auction House's filters over it. **Move to...** on an item's menu sends it from any bag to any other (Sack to Case straight), or drag it onto a bag's tab; the Mog Safe, Storage and Locker only in the Mog House, the Wardrobes gear only. **Split...** makes a new stack of some of a stack, in the same bag. **Stack +N** in the footer shows up while an item sits in part stacks that could be one (in one bag or across bags you can reach now; N is the slots merging frees): it lists them from every bag, and **Stack all** (or **Stack** on an item's menu) brings them together (into the Inventory when some are there: nothing is moved out of it) and has the server merge them, one request at a time, each waiting for the last to show. Worn, bazaar and traded items are left alone. A bag's merge is the server's sort, so it merges that bag's other part stacks too. |
 | None | **Armoury Chest**. A panel beside Character listing everything in your Inventory and wardrobes for the slot you clicked there, under a heading for each bag, what you wear first. Double-click to wear a piece, or drag it onto a slot in Character. Gear is worn from the bag it's in, and stays there when taken off. It opens with Character. |
 | P | **Actions & Traits**. Categories down the side, each with its lists: Magic by skill, Weapon Skills by weapon, Job Abilities and Pet Commands by job, then Traits, Mounts, General and [macros](hotbars.md#macros). **Show inactive** (under the categories, off to start) adds what your jobs and weapon can't use now, greyed: drag it onto a hotbar for later. Magic for your main job, support job or both, and a search across all. Click to use, drag onto a hotbar, right-click to set [your own icon](icons.md). |
 | M | **Map**. The zone's map, north up, kept on you. Your party and markers on it. Wheel to zoom, drag to move, the breadcrumb at the top for other areas. Right-click places a marker, removes the one under the mouse, or clears the map. |
@@ -165,8 +165,8 @@ When something drops, the **Treasure Pool** opens on its own and lists what's in
   shows *Out on next drop*.
 
 Click its title, or press Esc, to fold it to one line: the count and the time left on the soonest item.
-Click the title again to open it. It goes when the pool is empty. It sits under the [Duty List](#the-duty-list), or under the
-minimap when the Duty List isn't showing. Move and size it in [HUD Layout](hud-layout.md) (*Treasure Pool*).
+Click the title again to open it. It goes when the pool is empty. It sits under the [Duty Tracker](#the-duty-tracker), or under the
+minimap when the Duty Tracker isn't showing. Move and size it in [HUD Layout](hud-layout.md) (*Treasure Pool*).
 
 The game prints finds, lots and results in chat as usual. Nothing is lotted or passed unless you click.
 Loaded mid-pool, XI:HQ reads the pool from the game; item times it can't learn show as `—`.
@@ -231,7 +231,7 @@ The text is read from your game's files, so it's the game's own. Where there is 
 *No description.* The server sends your quest and mission logs when you change zones. Until then a page
 says *Not received yet*.
 
-## The Duty List
+## The Duty Tracker
 
 On the right side of the screen, under the minimap: your current mission and the quests under way in one area.
 
@@ -240,11 +240,11 @@ On the right side of the screen, under the minimap: your current mission and the
 - The arrows on each heading switch the storyline and the area. Only storylines you've begun and areas with
   quests under way are listed. Your picks are kept.
 - Click an entry to open it in the Journal. Its globe button opens its wiki page in your browser.
-- **Quests & Duty List** in the settings, **Quests in the Duty List**: how many quests are shown, from 0 to 5.
-- **Duty List details** (on by default): off shows only the names, without what to do or the mission's step.
+- **Quests & Duty Tracker** in the settings, **Quests in the Duty Tracker**: how many quests are shown, from 0 to 5.
+- **Duty Tracker details** (on by default): off shows only the names, without what to do or the mission's step.
 - **Hide finished storylines** (on by default): a storyline whose last mission you've completed leaves the Duty
   List, and the next one shows. The Journal still lists it.
-- Hide it with **Duty List** at the top of the settings' **Quests & Duty List** page, or in **HUD & Windows > On Screen**.
+- Hide it with **Duty Tracker** at the top of the settings' **Quests & Duty Tracker** page, or in **HUD & Windows > On Screen**.
 - Move it, size it or hide it in [HUD Layout](hud-layout.md), under **Duty**.
 
 ## The Moogle

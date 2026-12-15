@@ -388,6 +388,7 @@ function C.keyList(ctx)
                 for slot = 1, slots do
                     imgui.SetCursorScreenPos({ ctx.cx + (slot - 1) * (bw + gap), y + 3 * s });
                     local busy = keys.capturing == a.id and (keys.captureSlot or 1) == slot;
+                    if busy then keys.captureShown(); end   -- (a pick not drawn is dropped: keys.captureStale)
                     local key = keys.keyFor(a.id, slot);
                     local text = busy and 'Press a key...' or (key ~= 0 and dik.name(key) or '-');
                     if W.button(('##xckey_%s%s'):format(a.id, slot == 1 and '' or '_2'), text, bw, 28 * s, held) then

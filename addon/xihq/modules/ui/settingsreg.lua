@@ -44,7 +44,7 @@ M.CATEGORIES = {
     { id = 'controller', name = 'Controller' },
     { id = 'chat',       name = 'Chat' },
     { id = 'party',      name = 'Party & Targeting' },
-    { id = 'quests',     name = 'Quests & Duty List' },
+    { id = 'quests',     name = 'Quests & Duty Tracker' },
     { id = 'help',       name = 'Wiki & Help' },
     { id = 'updates',    name = 'Updates' },
     { id = 'advanced',   name = 'Advanced' },
@@ -61,6 +61,7 @@ M.PAGES = {
     { id = 'hud.bags',        cat = 'hud',      name = 'Bags' },
     { id = 'hud.shops',       cat = 'hud',      name = 'Shops & Trade' },
     { id = 'hud.zone',        cat = 'hud',      name = 'Zone Changes' },
+    { id = 'hud.gains',       cat = 'hud',      name = 'Gains' },
     { id = 'hotbars.bars',    cat = 'hotbars',  name = 'Hotbars', old = { 'Hotbars' } },
     { id = 'hotbars.job',     cat = 'hotbars',  name = 'Per Job' },
     { id = 'hotbars.pet',     cat = 'hotbars',  name = 'Pet Bars' },
@@ -78,7 +79,7 @@ M.PAGES = {
     { id = 'party.target',    cat = 'party',    name = 'Targeting' },
     { id = 'party.list',      cat = 'party',    name = 'Party List' },
     { id = 'party.names',     cat = 'party',    name = 'Names' },
-    { id = 'quests.duty',     cat = 'quests',   name = 'Duty List' },
+    { id = 'quests.duty',     cat = 'quests',   name = 'Duty Tracker' },
     { id = 'help.wiki',       cat = 'help',     name = 'Wiki', old = { 'Wiki' } },
     { id = 'help.guide',      cat = 'help',     name = 'XIHQ Help Guide' },
     { id = 'updates.main',    cat = 'updates',  name = 'Updates', old = { 'Updates' },
@@ -107,7 +108,7 @@ M.CURSOR_SIZES = { { 0, 'Auto' }, { 125, '125%' }, { 150, '150%' }, { 200, '200%
 -- its own setting (chat.enabled), shown there as well. Rows of these on their own pages are the same setting.
 M.ON_SCREEN = { { 'parameters', 'HP / MP / TP' }, { 'castbar', 'Cast bar' }, { 'target', 'Target' },
     { 'targetcast', "Target's cast bar" }, { 'buffs', 'Buffs' }, { 'debuffs', 'Debuffs' }, { 'party', 'Party list' },
-    { 'exp', 'EXP bar' }, { 'duty', 'Duty List' }, { 'loot', 'Treasure Pool' }, { 'minimap', 'Minimap' },
+    { 'exp', 'EXP bar' }, { 'duty', 'Duty Tracker' }, { 'loot', 'Treasure Pool' }, { 'gains', 'Gains' }, { 'minimap', 'Minimap' },
     { 'menuicons', 'Main menu' }, { 'invgrid', 'Inventory grid' }, { 'gil', 'Gil' }, { 'menubar', 'Menu bar' } };
 M.HOTBARS = 10;
 
@@ -199,7 +200,9 @@ local function mirror(of, e)
     e.set = function (env, v) M.set(M.entry(of), env, v); end;
     return add(e);
 end
-for _, it in ipairs(M.ON_SCREEN) do shown(it[1], it[2]); end
+for _, it in ipairs(M.ON_SCREEN) do
+    shown(it[1], it[2], it[1] == 'duty' and { search = 'show hide duty tracker, duty list' } or nil);   -- (its old name)
+end
 mirror('chat.enabled', { page = 'hud.screen', group = 'Shown', key = 'show.chat', label = 'Chat', states = { 'Shown', 'Hidden' },
     tip = "Hidden: the game's own chat log.", search = 'show hide chat window log', cmd = '/xihq chat on|off' });
 for bar = 1, M.HOTBARS do shown('hotbar' .. bar, 'Hotbar ' .. bar, { group = 'Hotbars' }); end
@@ -224,6 +227,8 @@ add{ page = 'hud.bags', group = 'Stacks', kind = 'toggle', key = 'ui.auto_stack'
 
 add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_shop', label = "Shops in XIHQ's window",
      default = true, after = ownWindows };
+add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_guild', label = "Guild shops in XIHQ's window",
+     default = true, after = ownWindows };
 add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_auction',
      label = "Auction House in XIHQ's window", default = true, after = ownWindows };
 add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_trade', label = "Trading in XIHQ's window",
@@ -240,6 +245,20 @@ add{ page = 'hud.zone', group = 'Zone changes', kind = 'toggle', key = 'ui.zone_
 add{ page = 'hud.zone', group = 'Zone changes', kind = 'slider', key = 'ui.zone_title_after', label = 'Stays once in',
      default = 1, min = 0, max = 10, step = 0.5, fmt = function (v) return ('%.1f s'):format(v); end,
      depends = 'ui.zone_title', cmd = '/xihq zone title <seconds>' };
+
+mirror('show.gains', { page = 'hud.gains', group = 'Pop-ups', key = 'gains.shown', label = 'Gains on screen',
+    states = { 'Shown', 'Hidden' }, search = 'show hide gains pop ups drops obtained exp', cmd = '/xihq gains on|off' });
+add{ page = 'hud.gains', group = 'Pop-ups', kind = 'toggle', key = 'ui.gains_items', label = 'Items', default = true };
+add{ page = 'hud.gains', group = 'Pop-ups', kind = 'toggle', key = 'ui.gains_gil', label = 'Gil', default = true };
+add{ page = 'hud.gains', group = 'Pop-ups', kind = 'toggle', key = 'ui.gains_exp', label = 'EXP, limit and capacity points',
+     tip = 'And levels.', default = true };
+add{ page = 'hud.gains', group = 'Pop-ups', kind = 'toggle', key = 'ui.gains_merits', label = 'Merit and job points',
+     default = true };
+add{ page = 'hud.gains', group = 'Pop-ups', kind = 'slider', key = 'ui.gains_for', label = 'Stays for',
+     default = 4, min = 1, max = 15, step = 0.5, fmt = function (v) return ('%.1f s'):format(v); end,
+     cmd = '/xihq gains <seconds>' };
+add{ page = 'hud.gains', group = 'Pop-ups', kind = 'action', label = 'Try it', button = 'Show',
+     run = function () require('modules.ui.gains').test(); end, cmd = '/xihq gains test' };
 
 -- Hotbars --------------------------------------------------------------------------------------------------
 
@@ -540,15 +559,18 @@ add{ page = 'party.names', group = 'Names over heads', kind = 'choice', key = 'u
 add{ page = 'party.names', group = 'Names over heads', kind = 'toggle', key = 'ui.cutscene_names', label = "Others' names in cutscenes",
      tip = 'NPCs, players and pets.', default = true };
 
--- Quests & Duty List ---------------------------------------------------------------------------------------
+-- Quests & Duty Tracker ---------------------------------------------------------------------------------------
 
-mirror('show.duty', { page = 'quests.duty', group = 'Duty List', key = 'duty.shown', label = 'Duty List',
-    states = { 'Shown', 'Hidden' }, search = 'show hide duty list', cmd = '/xihq win duty' });
-add{ page = 'quests.duty', group = 'Duty List', kind = 'slider', key = 'duty.quests', label = 'Quests in the Duty List',
+mirror('show.duty', { page = 'quests.duty', group = 'Duty Tracker', key = 'duty.shown', label = 'Duty Tracker',
+    states = { 'Shown', 'Hidden' }, search = 'show hide duty tracker, duty list', cmd = '/xihq win duty' });
+add{ page = 'quests.duty', group = 'Duty Tracker', kind = 'slider', key = 'duty.quests', label = 'Quests in the Duty Tracker',
      default = 5, min = 0, max = 5, step = 1, at = function () return require('modules.ui.journal').duty(); end };
-add{ page = 'quests.duty', group = 'Duty List', kind = 'toggle', key = 'duty.details', label = 'Duty List details',
+add{ page = 'quests.duty', group = 'Duty Tracker', kind = 'slider', key = 'duty.roe', label = 'Records of Eminence in the Duty Tracker',
+     tip = 'Objectives set; untrack one in its window.', default = 3, min = 0, max = 5, step = 1,
+     at = function () return require('modules.ui.journal').duty(); end };
+add{ page = 'quests.duty', group = 'Duty Tracker', kind = 'toggle', key = 'duty.details', label = 'Duty Tracker details',
      tip = 'Off: names only.', default = true, at = function () return require('modules.ui.journal').duty(); end };
-add{ page = 'quests.duty', group = 'Duty List', kind = 'toggle', key = 'duty.hide_finished',
+add{ page = 'quests.duty', group = 'Duty Tracker', kind = 'toggle', key = 'duty.hide_finished',
      label = 'Hide finished storylines', tip = 'Off: every one begun.', default = true,
      at = function () return require('modules.ui.journal').duty(); end };
 

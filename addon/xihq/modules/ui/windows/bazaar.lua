@@ -1,7 +1,8 @@
 --[[
 * XIHQ - Bazaar. "Your bazaar": every Inventory item with its price; type prices and Save (0 or empty takes
 * an item off sale), and see who looks and what sells. "Browse": the goods of the player you chose (their
-* menu's "View bazaar"); pick one, how many, Buy. modules/ui/bazaar.lua talks to the server.
+* menu's "View bazaar", or the game's own player menu's Bazaar); pick one, how many, Buy, then Yes (what, how
+* many, the total and your gil asked first; one purchase at a time). modules/ui/bazaar.lua talks to the server.
 --]]
 
 local imgui  = require('imgui');
@@ -27,16 +28,60 @@ end
 
 local function fmt(v) return require('modules.ui.windows.currency').fmt(v); end
 
----Prices typed that differ from now: { [index] = price }.
+-- ---------------------------------------------------------------- asking before gil goes
+-- Buy asks first (what, how many, the total); Yes buys only while that is still what's picked, at that price,
+-- from that seller: anything changed meanwhile (their goods sold or repriced, another pick, count or bazaar) drops
+-- the ask.
+
+---Buy: asks first. True, or false and why.
+function M.askBuy(place, n)
+    local sel, g = bazaar.seller, place and bazaar.goods[place];
+    if not sel then return false, 'You are not looking at a bazaar.'; end
+    if not g or g.count < 1 then return false, 'Choose something to buy.'; end
+    if bazaar.buying then return false, 'Wait for the last purchase.'; end
+    V.ask = { seller = sel.serverId, place = place, n = n, id = g.id, price = g.price };
+    return true;
+end
+
+---The purchase asked about, while it still stands (nil when none, or lapsed).
+function M.askNow()
+    local a, sel = V.ask, bazaar.seller;
+    if not a then return nil; end
+    local g = bazaar.goods[a.place];
+    if not sel or sel.serverId ~= a.seller or V.pick ~= a.place or V.n ~= a.n or not g or g.id ~= a.id
+            or g.price ~= a.price or g.count < a.n then
+        V.ask = nil;
+        return nil;
+    end
+    return a;
+end
+
+---Yes: buys what was asked about (only while it still stands).
+function M.confirmBuy()
+    local a = M.askNow();
+    if not a then return false, nil; end
+    V.ask = nil;
+    return bazaar.buy(a.place, a.n);
+end
+
+---The price box of an item: by its slot and its item, so a price typed for one item never passes to the next
+---one in that slot.
+local function key(it) return it.index .. ':' .. it.id; end
+M.key = key;
+
+---Prices typed that differ from now: { [index] = price }. Boxes of items no longer in their slot are dropped.
 function M.changes()
-    local out = {};
+    local out, here = {}, {};
     for _, m in ipairs(bazaar.mine()) do
-        local e = V.edit[m.item.index];
+        local k = key(m.item);
+        here[k] = true;
+        local e = V.edit[k];
         if e then
             local v = tonumber(e[1]) or 0;
             if v ~= m.price then out[m.item.index] = v; end
         end
     end
+    for k in pairs(V.edit) do if not here[k] then V.edit[k] = nil; end end
     return out;
 end
 
@@ -72,8 +117,8 @@ local function yours(dl, x, y, w, h)
                 W.text(ldl, lx + size + 10 * s, ry + 2 * s, it.name, m.price > 0 and theme.C.accent or theme.C.text, 14);
                 W.text(ldl, lx + size + 10 * s, ry + 20 * s, m.price > 0 and ('For sale at %s gil each'):format(fmt(m.price)) or 'Not for sale',
                     theme.C.dim, 12);
-                local e = V.edit[it.index];
-                if not e then e = { m.price > 0 and tostring(m.price) or '' }; V.edit[it.index] = e; end
+                local e = V.edit[key(it)];
+                if not e then e = { m.price > 0 and tostring(m.price) or '' }; V.edit[key(it)] = e; end
                 imgui.SetCursorScreenPos({ lx + lw - 150 * s, ry + 4 * s });
                 imgui.PushItemWidth(150 * s);
                 imgui.PushStyleColor(ImGuiCol_FrameBg, { 0.05, 0.05, 0.05, 0.85 });
@@ -98,7 +143,7 @@ local function yours(dl, x, y, w, h)
     imgui.SetCursorScreenPos({ x + w - 310 * s, fy });
     if W.button('##bzoff', 'Take all off sale', 150 * s, 30 * s) then
         local all = {};
-        for _, m in ipairs(bazaar.mine()) do if m.price > 0 then all[m.item.index] = 0; V.edit[m.item.index] = { '' }; end end
+        for _, m in ipairs(bazaar.mine()) do if m.price > 0 then all[m.item.index] = 0; V.edit[key(m.item)] = { '' }; end end
         if next(all) then bazaar.setPrices(all); end
     end
     local who = {};
@@ -163,7 +208,25 @@ local function browse(dl, x, y, w, h)
         if d ~= 0 then V.n = math.max(1, math.min(g.count, V.n + d * (imgui.GetIO().KeyShift and 10 or 1))); end
         W.text(dl, x + 184 * s, fy + 5 * s, ('Total %s gil'):format(fmt(V.n * g.price)), theme.C.title, 14);
         imgui.SetCursorScreenPos({ x + w - 130 * s, fy - 2 * s });
-        if W.button('##bzbuy', 'Buy', 130 * s, 30 * s) then bazaar.buy(V.pick, V.n); end
+        local ask = M.askNow();
+        if ask then   -- asked: Yes buys, No drops it
+            local hw = 63 * s;
+            imgui.SetCursorScreenPos({ x + w - 130 * s, fy - 2 * s });
+            if W.button('##bzyes', 'Yes', hw, 30 * s) then
+                local ok, why = M.confirmBuy();
+                if not ok and why then bazaar.say(why, false); end
+            end
+            imgui.SetCursorScreenPos({ x + w - hw, fy - 2 * s });
+            if W.button('##bzno', 'No', hw, 30 * s) then V.ask = nil; end
+            W.text(dl, x, fy + 30 * s, ('Buy %d %s for %s gil? You have %s gil.'):format(ask.n, M.name(ask.id),
+                fmt(ask.n * ask.price), fmt(game.gil())), theme.C.orange, 13);
+        else
+            local busy = bazaar.buying ~= nil;
+            if W.button('##bzbuy', busy and 'Buying...' or 'Buy', 130 * s, 30 * s, busy) then
+                local ok, why = M.askBuy(V.pick, V.n);
+                if not ok and why then bazaar.say(why, false); end
+            end
+        end
     else
         W.text(dl, x, fy + 5 * s, 'Choose something to buy.', theme.C.dim, 14);
     end
@@ -192,6 +255,12 @@ local function draw(win)
     imgui.Dummy({ 1, 1 });
 end
 
+---The game's own player menu asked for someone's goods (modules/ui/bazaar.adopt): shown here.
+function M.adopted(wm)
+    V.tab, V.pick, V.ask = 2, nil, nil;
+    if not wm.isOpen('bazaar') then wm.open('bazaar'); end
+end
+
 ---Looks at someone's bazaar (from their menu).
 function M.view(wm, idx)
     local e = game.entity(idx);
@@ -206,7 +275,7 @@ end
 function M.ended()
     local wm = require('modules.ui.wm');
     local browsing = V.tab == 2;
-    V.pick, V.n, V.tab = nil, 1, 1;
+    V.pick, V.n, V.tab, V.ask = nil, 1, 1, nil;
     if browsing and wm.isOpen('bazaar') then wm.close('bazaar'); end
 end
 bazaar.onEnd = M.ended;

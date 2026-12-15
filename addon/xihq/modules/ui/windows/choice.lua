@@ -89,6 +89,20 @@ function M.notePick(t)
     end
 end
 
+---True while XIHQ's box shows the item the game's item info would (ui.nativeHidden hides that one only then):
+---an answer's item picked (M.picked, within M.PICK_KEEP), its tooltip pinned (q.pin), or a question listing
+---items of its own (their tooltips by the mouse). Any other item info in an event is the game's to show: an
+---item the event builds, as an augmented Ambuscade cape's new stats, which XIHQ can't draw from the item's id.
+function M.coversInfo(t)
+    local p = M.picked;
+    if p and (t or M.now()) - p.at <= M.PICK_KEEP then return true; end
+    local q = M.q;
+    if not q then return false; end
+    if q.pin then return true; end
+    for _, it in ipairs(q.list or {}) do if it[3] then return true; end end
+    return false;
+end
+
 function M.pinFor(q)
     local p = M.picked;
     if not q or not p or not p.info then return; end
@@ -96,6 +110,99 @@ function M.pinFor(q)
     q.pin = p.id;
     debug.log('choice: item %d pinned by the box', p.id);
 end
+-- An option's item, from the game's own text of it. The game fills a choice's item names in from values of its
+-- own, not always the event's work that XIHQ reads: a conquest guard's items (Windurst Waters, 2026-12-14:
+-- "Freesword's bow." while work slots 0-3 held 1, 2, 0 and 7FFFE3FF; Chocobo Bedding, Simple Bed, Oak Bed in
+-- XIHQ's tooltips). The ids were only in the game's text buffers.
+-- An item's names (its list name, log name, plural log name), by id; nil when there is none.
+M.ITEM_MAX = 0xFFFF;
+M.itemNames = function (id)
+    local r = AshitaCore:GetResourceManager():GetItemById(id);
+    if not r then return nil; end
+    return r.Name[1], r.LogNameSingular[1], r.LogNamePlural[1];
+end
+M.nameIndex = nil;   -- lower-case name -> item id (false: more than one item has it); built once, when first needed
+function M.buildNameIndex()
+    local idx, t0 = {}, os.clock();
+    local ok, err = pcall(function ()
+        for id = 1, M.ITEM_MAX do
+            local a, b, c = M.itemNames(id);
+            for _, n in ipairs({ a or '', b or '', c or '' }) do
+                if type(n) == 'string' and n ~= '' and n ~= '.' then
+                    local k = n:lower();
+                    local had = idx[k];
+                    if had == nil then idx[k] = id; elseif had ~= id then idx[k] = false; end
+                end
+            end
+        end
+    end);
+    if not ok then debug.log('choice: item names not read: %s', tostring(err)); end
+    M.nameIndex = idx;
+    debug.log('choice: item names indexed in %.3f s', os.clock() - t0);
+    return idx;
+end
+
+---The item an option's text names: all of it ("Freesword's bow.", "a pair of Dream boots"), else the longest
+---item name in it from a word's start to a word's end ("Return ring...2500 pts."). Nil when none, or when more
+---than one item has that name.
+function M.itemByName(option)
+    local s = (option or ''):lower():gsub('^%s+', ''):gsub('[%s%.!%?]+$', '');
+    if s == '' then return nil; end
+    local idx = M.nameIndex or M.buildNameIndex();
+    if idx[s] ~= nil then return idx[s] or nil; end
+    for _, art in ipairs({ 'a pair of ', 'a suit of ', 'an ', 'a ', 'the ' }) do
+        if s:sub(1, #art) == art and idx[s:sub(#art + 1)] ~= nil then return idx[s:sub(#art + 1)] or nil; end
+    end
+    local best, bestLen = nil, 0;
+    local n = #s;
+    for i = 1, n do
+        if i == 1 or s:sub(i - 1, i - 1) == ' ' then
+            for j = n, i, -1 do
+                if j - i + 1 <= bestLen then break; end
+                local nx = s:sub(j + 1, j + 1);
+                if (nx == '' or nx:find('[%s%.,!%?%(%):]')) and idx[s:sub(i, j)] ~= nil then
+                    best, bestLen = idx[s:sub(i, j)], j - i + 1;
+                    break;
+                end
+            end
+        end
+    end
+    return best or nil;
+end
+
+---Whether an option's text names item id (any of its names in it).
+function M.namesItem(option, id)
+    local ok, a, b, c = pcall(M.itemNames, id);
+    if not ok then return false; end
+    local s = (option or ''):lower();
+    for _, n in ipairs({ a or '', b or '', c or '' }) do
+        if type(n) == 'string' and n ~= '' and n ~= '.' and s:find(n:lower(), 1, true) then return true; end
+    end
+    return false;
+end
+
+---Each option's item, for the game's own text of the options (options) and the message read for them (text: its
+---items and which options name one): the message's item when the game's text names it, else the item the game's
+---text names; none when it can't be told (never another item's tooltip).
+function M.itemsFromText(options, text)
+    local out = {};
+    for k, opt in ipairs(options) do
+        local id = text.items and text.items[k];
+        if id or (text.named and text.named[k]) then
+            if not (id and M.namesItem(opt, id)) then
+                local okB, byName = pcall(M.itemByName, opt);
+                if debug.on then
+                    debug.log('choice: option %d "%s": item %s from the game\'s text (the message read %s)', k, opt,
+                        tostring(okB and byName or nil), tostring(id));
+                end
+                id = okB and byName or nil;
+            end
+            out[k] = id;
+        end
+    end
+    return out;
+end
+
 ---An item's article kind (0 a, 1 an, 2 a pair of, 3 a suit of: lib/eventdata M.ARTICLES), or nil.
 M.itemArticle = function (id)
     local r = AshitaCore:GetResourceManager():GetItemById(id);
@@ -182,7 +289,7 @@ function M.load()
     if okS and shown then
         local st = data.decodeQuery(shown, { player = ctx.player, npc = ctx.npc, female = ctx.female });
         if #st.options == #text.options then
-            st.items = text.items;   -- the same options: their items (the game's text has only their names)
+            st.items = M.itemsFromText(st.options, text);   -- the same options: their items, as the game names them
             text = st;
             debug.log("choice: the game's own text");
         else

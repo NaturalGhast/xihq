@@ -50,6 +50,7 @@ M.DESC = {
     ['Gear Set'] = 'Saved sets of equipment.',
     ['Currency'] = 'Gil, points and other currencies.',
     ['Journal'] = 'Missions and quests.',
+    ['Records of Eminence'] = 'Objectives, progress and Sparks.',
     ['Trust'] = 'Your Trusts.',
     ['Reputation'] = 'Fame in each nation and area.',
     ['Conquest'] = 'Conquest points and who holds each region.',

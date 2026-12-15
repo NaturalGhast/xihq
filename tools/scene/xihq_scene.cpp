@@ -53,6 +53,12 @@ IDirect3DDevice8* g_dev = nullptr;
 volatile int g_hook = HOOK_NONE;
 char g_hookText[160] = "not started";
 volatile LONG g_inflight = 0;
+// xs_stop from another thread (Ashita unloads on its command thread while the game draws): the next scene draw lets
+// the depth's target go and unhooks itself there, on the drawing thread, and any draw already on its way in when
+// the pointer was cleared returns at once (H1, review 2026-12-14).
+volatile LONG g_stopAsk = 0, g_stopDone = 0;
+volatile DWORD g_sceneTid = 0;   // the thread scene draws come on
+constexpr int kStopWaitMs = 500;   // how long xs_stop waits for that draw (none come while minimised, say)
 
 // ---------------------------------------------------------------- what Lua hands over
 
@@ -630,6 +636,14 @@ bool occRead() {
     return locked;
 }
 
+// The device usable (not lost, nor waiting for its Reset). A Reset fails while any default-pool resource is held,
+// and the depth's target is one (H5, review 2026-12-14).
+bool devOk() {
+    HRESULT hr = E_FAIL;
+    __try { hr = g_dev ? g_dev->TestCooperativeLevel() : E_FAIL; } __except (EXCEPTION_EXECUTE_HANDLER) { hr = E_FAIL; }
+    return hr == D3D_OK;
+}
+
 void occStep() {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);
@@ -646,6 +660,7 @@ void occStep() {
     g_lockedLast = false;
     if (g_opAge <= kOccStale) ++g_opAge;
     if (g_occOff) return;
+    if (g_occRt && !devOk()) { occRelease(); return; }   // lost: the game's Reset is never blocked by it
     __try {
         if (g_occPending) {
             if (g_occLagLeft > 0) --g_occLagLeft;
@@ -663,6 +678,15 @@ void occStep() {
 
 void __cdecl scene(void*) {
     InterlockedIncrement(&g_inflight);
+    g_sceneTid = GetCurrentThreadId();
+    if (g_stopAsk) {   // stopping (xs_stop): let go here, and call nothing from now
+        g_nb = 0; g_opN = 0; g_occPending = false;
+        __try { occRelease(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        if (g_data) g_data->cb = nullptr;
+        InterlockedExchange(&g_stopDone, 1);
+        InterlockedDecrement(&g_inflight);
+        return;
+    }
     ++g_st.calls;
     if (g_dev && (g_first || g_st.calls % kProbeEvery == 0)) { g_first = false; probeGuarded(); }
     LONG age = InterlockedIncrement(&g_age);
@@ -691,17 +715,39 @@ __declspec(dllexport) int __cdecl xs_start(void* device) {
     g_dev = (IDirect3DDevice8*)device;
     int r = install();
     g_hook = r;
-    if (r == HOOK_ON) { g_first = true; g_nb = 0; g_age = kStale; g_data->cb = &scene; }
+    if (r == HOOK_ON) {
+        g_first = true; g_nb = 0; g_age = kStale;
+        InterlockedExchange(&g_stopDone, 0);
+        InterlockedExchange(&g_stopAsk, 0);
+        g_data->cb = &scene;
+    }
     return r;
 }
 
+// Off the drawing thread (an unload), the next scene draw lets go and unhooks (scene); on it (a stop from XIHQ's
+// frame, or no draw within kStopWaitMs), here.
 __declspec(dllexport) void __cdecl xs_stop() {
+    InterlockedExchange(&g_stopDone, 0);
+    InterlockedExchange(&g_stopAsk, 1);
+    DWORD tid = g_sceneTid;
+    if (g_data && g_data->cb && tid && tid != GetCurrentThreadId()) {
+        for (int i = 0; i < kStopWaitMs && !InterlockedCompareExchange(&g_stopDone, 0, 0); ++i) Sleep(1);
+    }
     if (g_data) g_data->cb = nullptr;
     for (int i = 0; i < 1000 && InterlockedCompareExchange(&g_inflight, 0, 0) != 0; ++i) Sleep(1);
     g_nb = 0;
     g_opN = 0; g_occPending = false;
-    __try { occRelease(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (!InterlockedCompareExchange(&g_stopDone, 0, 0)) { __try { occRelease(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
     if (g_hook == HOOK_ON) g_hook = HOOK_NONE;
+}
+
+// Each frame (XIHQ's Present): the depth's target let go while the device is lost, so the game's Reset can run.
+// 1 when it was let go now.
+__declspec(dllexport) int __cdecl xs_devcheck() {
+    if (!g_occRt || devOk()) return 0;
+    g_occPending = false;
+    __try { occRelease(); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return 1;
 }
 
 // This frame's triangles (drawn in the next scene pass, and the few after, until the next hand-over). 0 batches:

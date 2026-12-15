@@ -8,7 +8,7 @@
 
 addon.name    = 'xihq';
 addon.author  = 'NaturalGhast';
-addon.version = '0.9.5.6';
+addon.version = '0.9.5.7';
 addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
 addon.link    = 'https://github.com/NaturalGhast/xihq';
 
@@ -178,6 +178,11 @@ local defaults = T{
         zone_fade      = true,  -- the UI (not the chat) fades out as you leave a zone, back once you're in the next
         zone_title     = true,  -- the zone's name (and its region) and a spinner over the loading screen
         zone_title_after = 1,   -- seconds the name stays once you're in
+        gains_items    = true,  -- pop-ups for items obtained (modules/ui/gains)
+        gains_gil      = true,  -- ... gil
+        gains_exp      = true,  -- ... EXP, limit and capacity points, levels
+        gains_merits   = true,  -- ... merit and job points
+        gains_for      = 4,     -- seconds each stays
         esc_menu       = true,  -- Esc with nothing open or targeted opens the System menu
         help_pictures  = true,  -- the Help Guide's pictures, downloaded as they come into view (off: links)
         hide_equipped  = false, -- the inventory leaves out what you're wearing
@@ -245,7 +250,12 @@ pcall(rename.renameKeys, xui.settings);
 pcall(require('modules.ui.confirmask').migrate, xui.settings);   -- (saved with the rest at load)
 pcall(require('modules.targeting.init').migrate, xui.settings);   -- Tab cycles targets off: the game's targeting
 
-local function save() settings.save(); end
+-- (the file as Ashita's settings library writes it, without its ~13 MB of strings a save: lib/settingsave;
+-- Ashita's own save if that can't)
+local function save()
+    local okS, done = pcall(require('lib.settingsave').save, settings, 'settings', addon and addon.name);
+    if not (okS and done) then settings.save(); end
+end
 require('lib.maps').qualityOf = function () return xui.settings.ui.map_quality; end
 local classicNotice;   -- says so when XIHQ comes up off (classic mode); set below, after say
 
@@ -277,7 +287,7 @@ settings.register('settings', 'xihq_settings_update', function (s)
         pcall(require('modules.ui.menugap').reset);
         pcall(require('modules.ui.prompts').reset);   -- (the defaults at logout too) settled again before any asks
     end
-    settings.save();
+    save();
 end);
 
 local function say(msg)
@@ -563,6 +573,7 @@ ashita.events.register('load', 'xihq_load', function ()
         local u = xui.settings.ui;   -- (the settings in use now: another character's after a switch)
         targeting.enabled = u.enabled and u.click_target;
         interact.enabled = targeting.enabled;
+        pcall(ui.ownWindows, u);   -- XIHQ's windows on / off: shops, the auction house and trades follow
         keys.rebuild();
     end;
     -- a gamepad: controller mode once one is used (modules/pad)
@@ -667,9 +678,12 @@ local function unloadAll()
     failsafe.stop();   -- no frame, mouse or key of XIHQ's runs from here (see failsafe.guard)
     pcall(perf.stop);  -- (the garbage collector back on)
     pcall(safemode.log, 'unload: start');
+    -- on the game's drawing thread (a crash in XIHQ's frame) code patches are put back; on Ashita's unload thread,
+    -- while the game draws, they are only switched off and left for the next load (lib/drawthread, review H1)
+    local full = require('lib.drawthread').here();
     -- the game's own menus, chat log, arrow and compass first: nothing below can leave them hidden
     pcall(require('modules.ui.windows.talk').unload);
-    pcall(function () require('lib.nativehide').restore(); end);
+    pcall(function () require('lib.nativehide').restore(full); end);
     -- shapes drawn in the game's scene (lib/scene): its hook calls nothing from here on
     if package.loaded['lib.scene'] then pcall(package.loaded['lib.scene'].stop); end
     pcall(keys.imguiBack);   -- ImGui's keyboard never left off
@@ -681,7 +695,7 @@ local function unloadAll()
     pcall(function () require('lib.serverprofile').save(); end);   -- what was learned on this server
     pcall(require('modules.others').unload);   -- an unload still waiting runs; what XIHQ turned off stays off
     pcall(chatmod.unload);
-    pcall(camera.unload);
+    pcall(camera.unload, full);
     pcall(jumpprobe.unload);
     pcall(jump.unload);
     pcall(require('modules.ui.windows.talk').unload);
@@ -689,7 +703,7 @@ local function unloadAll()
     pcall(require('modules.camera.native').restore, xui.settings.camera);   -- the game's edge panning as it was
     pcall(require('modules.names').restore);   -- names over heads as the game has them
     pcall(ui.unload);   -- a trade going on is canceled
-    pcall(settings.save);
+    pcall(save);
     pcall(safemode.log, 'unload: done');
 end
 ashita.events.register('unload', 'xihq_unload', unloadAll);
@@ -927,11 +941,20 @@ local function keepRight(e)
     local field = gamestate.loggedIn() and not gamestate.event() and gamestate.noMenu();
     nativeCam.keepRight(e, true, field);
 end
+-- Another add-on's window XIHQ's ImGui can't see (XIris's panel, lib/overlays) with the mouse: its clicks are its own,
+-- never blocked or acted on here (GitHub #8).
+local overlays = require('lib.overlays');
 ashita.events.register('mouse', 'xihq_mouse', function (e)
     beat.mark('mouse', e.message);
     pcall(function () require('modules.pad.nav').mouseSeen(e.message, e.x, e.y); end);   -- the pad's hints go
-    local ok, err = pcall(mouse, e);
-    pcall(keepRight, e);
+    local okO, other = pcall(overlays.takes, e.message);
+    local ok, err = true, nil;
+    if okO and other == true then
+        pcall(require('modules.ui.cursor').mouse);   -- (the cursor's ShowCursor still, on the window's thread)
+    else
+        ok, err = pcall(mouse, e);
+        pcall(keepRight, e);
+    end
     pcall(buttons.seen, e);   -- what reached the game
     if not ok then error(err, 0); end
 end);
@@ -962,6 +985,7 @@ ashita.events.register('packet_in', 'xihq_packet_in', function (e)
     pcall(talk.packet_in, e);   -- NPC words sent with no speaker shown: over that NPC
     pcall(require('modules.ui.journal').packet_in, e);   -- quest and mission logs
     pcall(require('modules.ui.currency').packet_in, e);  -- currencies the server sent
+    pcall(require('modules.ui.roe').packet_in, e);       -- Records of Eminence: objectives set, completed
     pcall(require('modules.ui.net').packet_in, e);       -- Synthesis, bazaars, trading with players
     pcall(jumpprobe.packet_in, e);
     pcall(require('modules.ui.windows.ko').packet_in, e);   -- a raise or a tractor offered
@@ -1023,7 +1047,10 @@ local function present()
     guard.frameStart();
     local scale = uiScale();
     beat.mark('present: camera');
-    camera.update();
+    do   -- (its error kept to it: the rest of the frame still runs, the game's own UI lifted at its end)
+        local okC, errC = pcall(camera.update);
+        if not okC and not xui.cameraWarned then xui.cameraWarned = true; debug.log('camera: %s', tostring(errC)); end
+    end
     beat.mark('present: lock');
     if rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn() and camera.on() then
         local okL, errL = pcall(lock.frame);
@@ -1052,6 +1079,7 @@ local function present()
     end
     pcall(require('modules.ui.loot').tick);      -- the treasure pool read from the client; the game's own kept shut
     pcall(require('modules.ui.windows.loot').tick);
+    pcall(require('modules.ui.inspect').tick);   -- a player checked: the game's own check menus kept shut
     pcall(require('modules.ui.social').tick);    -- the game's own search and blacklist menus kept shut
     pcall(require('modules.ui.linkshell').tick); -- the game's own linkshell menus kept shut
     -- a zone change: the windows and settings fade out and back (modules/ui/zoning); the chat stays
@@ -1147,14 +1175,24 @@ local presentErr;
 local function presentFailed(err)
     pcall(function () require('modules.ui.imguard').frameEnd(); end);
     pcall(failsafe.close, false);
+    -- the game's arrow, compass and choice sounds back: they have no count running out by themselves, and the
+    -- frame's end that lifts them never ran (review M2)
+    local nh = package.loaded['lib.nativehide'];
+    if nh then pcall(nh.lift); end
     local text = tostring(err);
     if text ~= presentErr then presentErr = text; pcall(safemode.log, 'frame: %s', text); end
     local okM, full = pcall(memwatch.failed, text);
     if okM and full == 'full' then failsafe.trip('Lua out of memory: ' .. text); end
 end
 
+local drawthread = require('lib.drawthread');
 ashita.events.register('d3d_present', 'xihq_present', function ()
+    drawthread.mark();   -- the thread the game draws on (code patches are only rewritten there)
     if perf.on then perf.frameStart(); end
+    do   -- the scene DLL's depth target let go while the device is lost, so the game can reset it (review H5)
+        local sc = package.loaded['lib.scene'];
+        if sc then pcall(sc.devcheck); end
+    end
     if failsafe.open() == 'tripped' then return; end
     do   -- Lua's memory nearly gone even after a full collection: XIHQ stops before LuaJIT runs out mid-frame
         local okM, full = pcall(memwatch.frame);
@@ -1163,7 +1201,10 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
             return;
         end
     end
+    pcall(overlays.poll);   -- XIris's panel: asked to say when it has the mouse
+    pcall(targeting.frameBegin);   -- (the camera read once this frame)
     local ok, err = pcall(present);
+    pcall(targeting.frameEnd);
     if not ok then presentFailed(err); end
     if perf.on then perf.frameEnd(); end   -- (not tracked: it isn't a part)
 end);
@@ -1187,6 +1228,8 @@ local function help()
     say('/xihq hudlayout [1-4] - move and size the HUD, or switch layout.');
     say('/xihq hudcheck - why a HUD element is missing.');
     say('/xihq zone [fade on|off] [title on|off|show|seconds] - zone change fade and title.');
+    say('/xihq gains [on|off|test|seconds] - pop-ups for items, gil and points gained.');
+    say('/xihq guild [buy|sell <n> <item>|yes|no] - the guild shop that is open: buy or sell, asked first.');
     say('/xihq map quality [low|medium|high] - how sharp zone maps are.');
     say('/xihq stop - stop the macros running.');
     say('/xihq targetmark [on|off | arrow|ring|self on|off | size 0.5-2 | opacity 0.1-1 | probe] - target arrow and ring.');
@@ -1208,6 +1251,11 @@ local function help()
     say('/xihq cursor - bring a lost mouse cursor back.');
     say('/xihq cursor size <n|auto> - hover cursors at n% of the arrow, or Auto (the arrow\'s size).');
     say('/xihq camtrace [seconds] - log the camera every frame.');
+    say('/xihq camzoom <yalms> - set the camera zoom (for tests).');
+    say('/xihq camturn <degrees> [seconds] [up degrees] - swing the camera view, + right, + up (for tests).');
+    say('/xihq camreach <yalms> - write the camera limit patch under XIHQ (for tests: it is put back).');
+    say('/xihq camnative [on|off] - walls: the game\'s own camera collision (on, the default) or XIHQ\'s older one (off).');
+    say('/xihq camgame [on|off] - walls: the camera goes through the game\'s own wall test, and what it answers is drawn (on by default).');
     say('/xihq pad [on|off] - controller mode.');
     say('/xihq camfeel [pivot game|char] [give on|off] [steer autorun|keys] [smooth s] [height y] [lock on|off] - camera follow, steering and the lock-on.');
     say('/xihq jump [on|off] [emote on|off] - whether Space jumps, and with the /jump emote.');
@@ -1335,6 +1383,26 @@ ashita.events.register('command', 'xihq_command', function (e)
         if not xf.bake then xf.dropPages(); end
         say(('XIV text drawn once with its shadow: %s (%d page%s, %.0f MB).'):format(xf.bake and 'on' or 'off',
             #xf.pages, #xf.pages == 1 and '' or 's', xf.heldKb() / 1024));
+    elseif args[2]:any('debug') and args[3] and args[3]:any('glyphs') then
+        -- /xihq debug glyphs [small|full]: XIV text's glyph sheets in 2 bytes a pixel or 4 (modules/ui/xivfont), to compare
+        local xf, g = require('modules.ui.xivfont'), require('modules.ui.gfx');
+        if args[4] then xf.setSheetFormat(args[4]:any('small', 'on', 'a8l8') and g.A8L8 or nil); end
+        local kb, n = xf.sheetsKb();
+        say(('Glyph sheets: %s (%d loaded, %.1f MB).'):format(xf.sheetFormat and 'small (2 bytes a pixel)' or 'full (4 bytes a pixel)',
+            n, kb / 1024));
+    elseif args[2]:any('debug') and args[3] and args[3]:any('colours', 'colors') then
+        -- /xihq debug colours [lua|imgui]: colours packed in Lua, not asked of ImGui each time (modules/ui/theme
+        -- M.luaU32), to compare
+        local th = require('modules.ui.theme');
+        if args[4] then th.luaU32 = args[4]:any('lua', 'on', '1', 'true'); end
+        say(('Colours packed: %s.'):format(th.luaU32 and 'in Lua' or 'by ImGui'));
+    elseif args[2]:any('debug') and args[3] and args[3]:any('tiles') then
+        -- /xihq debug tiles [on|off]: windows' repeating pieces drawn from a texture of them made repeated
+        -- (modules/ui/gfx M.tiled), to compare
+        local th = require('modules.ui.theme');
+        if args[4] then th.bakeTiles = args[4]:any('on', '1', 'true'); end
+        say(('Repeating pieces drawn from one made texture: %s (%d made).'):format(th.bakeTiles and 'on' or 'off',
+            require('modules.ui.gfx').tilesMade));
     elseif args[2]:any('debug') and args[3] and args[3]:any('beat') then
         local on = beat.set(not (args[4] and args[4]:any('off')));
         say(on and 'Heartbeat on: writing Ashita\\logs\\xihq-beat.log every frame. /xihq debug beat off to stop.'
@@ -1454,6 +1522,7 @@ ashita.events.register('command', 'xihq_command', function (e)
         xui.settings.ui.enabled = args[3]:any('on', '1', 'true');
         if xui.settings.ui.enabled then pcall(require('modules.ui.zoning').comeBack); end   -- faded out: back now
         targeting.enabled = xui.settings.ui.enabled and xui.settings.ui.click_target;
+        pcall(ui.ownWindows, xui.settings.ui);   -- shops, the auction house and trades follow
         keys.rebuild();
         save();
         say('XIHQ windows ' .. (xui.settings.ui.enabled and 'on.' or 'off.'));
@@ -1479,6 +1548,21 @@ ashita.events.register('command', 'xihq_command', function (e)
                 end
             end
         end
+    elseif args[2]:any('guild') then
+        local rest = {};
+        for k = 3, #args do rest[#rest + 1] = args[k]; end
+        say(require('modules.ui.guild').command(rest));
+    elseif args[2]:any('gains', 'gain') then
+        local u = xui.settings.ui;
+        local v = (args[3] or ''):lower();
+        local wm = require('modules.ui.wm');
+        if v == 'on' then wm.open('gains'); save();
+        elseif v == 'off' then wm.close('gains'); save();
+        elseif v == 'test' then require('modules.ui.gains').test(); return;
+        elseif tonumber(v) and tonumber(v) >= 1 and tonumber(v) <= 15 then u.gains_for = tonumber(v); save();
+        elseif v ~= '' then say('Usage: /xihq gains [on|off|test|1-15 seconds]'); return;
+        end
+        say(('Gains: %s, %s s.'):format(wm.isOpen('gains') and 'on' or 'off', tostring(tonumber(rawget(u, 'gains_for')) or 4)));
     elseif args[2]:any('zone') then
         local u = xui.settings.ui;
         local what, v = (args[3] or ''):lower(), (args[4] or ''):lower();
@@ -1574,6 +1658,7 @@ ashita.events.register('command', 'xihq_command', function (e)
             local secs, why = perf.start(tonumber(args[3]) or nil,
                 (word3 == 'lines' or (args[4] and args[4]:lower() == 'lines')) and 'lines' or nil);
             if secs then say(('XI:HQ perf: timing %d seconds%s...'):format(secs, why and (' (' .. why .. ')') or ''));
+            elseif why == perf.LINES_OFF_WHY then say(why);
             else say('XI:HQ perf: ' .. tostring(why) .. ' (/xihq perf stop).'); end
         end
     elseif args[2]:any('unstick') then
@@ -1588,6 +1673,21 @@ ashita.events.register('command', 'xihq_command', function (e)
         if not debug.on then debug.on = true; say('Debugging on: writing Ashita\\logs\\xihq-debug.log.'); end
         camera.startTrace(tonumber(args[3] or '') or 5);
         say('Logging the camera every frame for ' .. (tonumber(args[3] or '') or 5) .. ' seconds.');
+    elseif args[2]:any('camreach') then
+        say(require('modules.camera.reach').poke(args[3]) and 'Camera limit poked.' or 'Camera limit: not poked.');
+    elseif args[2]:any('camturn') then
+        say(camera.turnTo(args[3], args[4], args[5]) and 'Camera turning.' or 'Camera turn: not started.');
+    elseif args[2]:any('camzoom') then
+        say(camera.zoomTo(args[3]) and ('Camera zoom: %.1f.'):format(camera.O.dist) or 'Camera zoom: not set.');
+    elseif args[2]:any('camgame') then
+        local v = (args[3] or ''):lower();
+        if v == 'on' or v == 'off' then camera.setCamgame(v == 'on'); end
+        say('Camera through the game\'s wall test: ' .. (camera.camgame and 'on' or 'off') .. '.');
+    elseif args[2]:any('camnative') then
+        local v = (args[3] or ''):lower();
+        if v == 'on' then camera.native = true; elseif v == 'off' then camera.native = false; end
+        camera.O.near, camera.O.pullView, camera.O.wallAt = nil, nil, nil;
+        say('Game camera collision: ' .. (camera.native and 'on' or 'off') .. '.');
     elseif args[2]:any('camfeel') then
         local c = xui.settings.camera;
         local what, v = (args[3] or ''):lower(), (args[4] or ''):lower();

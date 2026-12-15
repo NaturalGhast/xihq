@@ -62,7 +62,7 @@ M.PROFILES = {
         serverFiles = true,   -- HEALING_TICK_DELAY and MAX_LEVEL read from the server beside Ashita
         rules = {},
         data = { wsprops = true, mobskills = true, spelldur = true, abilityinfo = true, moblevels = true, undead = true },
-        features = { xifedit = true },
+        features = { xifedit = true, squadtrade = true },   -- squadtrade: squad mates take NPC trades
         source = "This server's own files; the tables were made from them.",
     },
     lsb = {

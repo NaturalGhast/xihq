@@ -56,6 +56,72 @@ local V = {
 };
 M.V = V;
 
+-- ---------------------------------------------------------------- asking before gil goes
+-- A bid or a listing is asked first (what, how many, how much; a listing's fee) and sent on Yes only. The ask
+-- lapses when anything in it changes meanwhile: the item, Single/Stack, the amount. Single/Stack clears the
+-- amount typed, so a stack's price is never bid on (or listed for) one, nor one's for a stack.
+
+local function amount(text) return math.floor(tonumber(text) or 0); end
+
+---Single or Stack to bid on: a change clears the bid typed, and any ask.
+function M.setStack(v)
+    v = v == true;
+    if v ~= V.stack then V.stack, V.bid[1], V.bidAsk = v, '', nil; end
+end
+
+---Bid (or Enter in the box): asks first. True, or false and why.
+function M.askBid(id, stack, text)
+    local price = amount(text);
+    if not id then return false, 'Choose an item.'; end
+    if price < 1 then return false, 'Type your bid.'; end
+    V.bidAsk = { id = id, stack = stack == true, price = price };
+    return true;
+end
+
+---The bid asked about, while it is still what is on screen (nil when none, or lapsed).
+function M.bidAskNow(id, stack, text)
+    local a = V.bidAsk;
+    if a and (a.id ~= id or a.stack ~= (stack == true) or a.price ~= amount(text)) then V.bidAsk, a = nil, nil; end
+    return a;
+end
+
+---Yes: the bid asked about is sent (only while it still stands).
+function M.confirmBid(id, stack, text)
+    local a = M.bidAskNow(id, stack, text);
+    if not a then return false, nil; end
+    V.bidAsk = nil;
+    return auction.bid(a.id, a.price, a.stack);
+end
+
+---Single or Stack to sell: a change clears the price typed, its fee and any ask.
+function M.setSellStack(v)
+    v = v == true;
+    if v ~= V.sellStack then
+        V.sellStack, V.price[1], V.listAsk, V.listAfterFee = v, '', nil, nil;
+        auction.fee = nil;
+    end
+end
+
+---The listing asked about, while the fee answered is for just what is on screen (it: the item there now).
+function M.listAskNow(it)
+    local a, f = V.listAsk, auction.fee;
+    if not a then return nil; end
+    if not (it and f and f.fee and a.index == it.index and a.id == it.id and f.index == it.index and f.id == it.id
+            and a.stack == V.sellStack and f.stack == V.sellStack and a.price == amount(V.price[1]) and f.price == a.price) then
+        V.listAsk = nil;
+        return nil;
+    end
+    return a;
+end
+
+---Yes: lists what was asked about (only while it still stands).
+function M.confirmList(it)
+    local a = M.listAskNow(it);
+    if not a then return false, nil; end
+    V.listAsk = nil;
+    return auction.list();
+end
+
 -- what the search server said: lists[cat] = { items, total, done, at, err }; hist[id .. s] = { sales, stock, ... }
 M.lists, M.hist = {}, {};
 
@@ -471,7 +537,7 @@ local function itemList(dl, x, y, w, h)
             end
             if hover then items.tip(game.itemRes(e.id)); end
             if imgui.IsItemClicked(0) then
-                V.pick, V.pickCat, V.bid[1] = e.id, e.cat, '';
+                V.pick, V.pickCat, V.bid[1], V.bidAsk = e.id, e.cat, '', nil;
                 V.stack = e.single == 0 and e.stack > 0;
                 if viaGame() then M.retry(e.id); end
             end
@@ -503,10 +569,10 @@ local function bidPane(dl, x, y, w, h)
     local cy = y + size + 12 * s;
     if stacks then
         imgui.SetCursorScreenPos({ x, cy });
-        V.stack = W.segmented('##ahbuystack', { 'Single', 'Stack of ' .. st }, V.stack and 2 or 1, 220 * s) == 2;
+        M.setStack(W.segmented('##ahbuystack', { 'Single', 'Stack of ' .. st }, V.stack and 2 or 1, 220 * s) == 2);
         cy = cy + 34 * s;
     else
-        V.stack = false;
+        M.setStack(false);
     end
     local footer = (w < 420 * s and 124 or 104) * s;   -- narrow: the note takes two lines
     sales(dl, x, cy, w, y + h - footer - cy, id, V.stack, V.pickCat or V.cat);
@@ -524,15 +590,30 @@ local function bidPane(dl, x, y, w, h)
     imgui.PopStyleColor(1);
     imgui.PopItemWidth();
     imgui.SetCursorScreenPos({ x + w - bidW, by - 2 * s });
-    local busy = auction.bidBusy();   -- one bid at a time: locked till its answer (Enter too)
-    if W.button('##ahbidgo', busy and 'Bidding...' or 'Bid', bidW, 30 * s, busy) or (entered and not busy) then
-        local ok, why = auction.bid(id, tonumber(V.bid[1]) or 0, V.stack);
+    local busy = auction.bidBusy();   -- one bid at a time: locked till its answer
+    local ask = not busy and M.bidAskNow(id, V.stack, V.bid[1]);
+    if ask then   -- asked: Yes sends it, No drops it (Enter never sends)
+        local hw = (bidW - 4 * s) / 2;
+        if W.button('##ahbidyes', 'Yes', hw, 30 * s) then
+            local ok, why = M.confirmBid(id, V.stack, V.bid[1]);
+            if not ok and why then auction.say(why, false); end
+        end
+        imgui.SetCursorScreenPos({ x + w - hw, by - 2 * s });
+        if W.button('##ahbidno', 'No', hw, 30 * s) then V.bidAsk = nil; end
+    elseif W.button('##ahbidgo', busy and 'Bidding...' or 'Bid', bidW, 30 * s, busy) or (entered and not busy) then
+        local ok, why = M.askBid(id, V.stack, V.bid[1]);
         if not ok and why then auction.say(why, false); end
     end
     local held = busy and auction.bidHeld() or 0;   -- the server holds a bid's gil till it decides
-    local ny = lines(dl, x, by + 36 * s, held > 0
-        and ('You have %s gil (%s held for the bid).'):format(fmt(game.gil()), fmt(held))
-        or ('You have %s gil.'):format(fmt(game.gil())), theme.C.dim, 12, w);
+    local ny;
+    if ask then
+        ny = lines(dl, x, by + 36 * s, ('Bid %s gil on %s? You have %s gil.'):format(fmt(ask.price),
+            ask.stack and ('a stack of %d'):format(st) or 'one', fmt(game.gil())), theme.C.orange, 12, w);
+    else
+        ny = lines(dl, x, by + 36 * s, held > 0
+            and ('You have %s gil (%s held for the bid).'):format(fmt(game.gil()), fmt(held))
+            or ('You have %s gil.'):format(fmt(game.gil())), theme.C.dim, 12, w);
+    end
     -- this item's bid results, newest on top (older below, dimmer)
     local ry = ny + 4 * s;
     for k, r in ipairs(auction.bidsFor(id, V.stack, 3)) do
@@ -578,7 +659,7 @@ local function sell(dl, x, y, w, h)
                 if hover then items.tip(it.res, { count = it.count }); end
                 if imgui.IsItemClicked(0) then
                     V.sell, V.price[1], auction.fee = { id = it.id, index = it.index }, '', nil;
-                    V.sellStack = false;
+                    V.sellStack, V.listAsk, V.listAfterFee = false, nil, nil;
                 end
                 ry = ry + 38 * s;
             end
@@ -608,11 +689,12 @@ local function sell(dl, x, y, w, h)
     if st > 1 then
         imgui.SetCursorScreenPos({ dx, cy });
         local full = it.count >= st;
-        V.sellStack = W.segmented('##ahsellstack', { 'Single', 'Stack of ' .. st }, V.sellStack and 2 or 1, 220 * s) == 2;
-        if V.sellStack and not full then V.sellStack = false; auction.say(('Only a full stack (%d) sells as a stack.'):format(st), false); end
+        local v = W.segmented('##ahsellstack', { 'Single', 'Stack of ' .. st }, V.sellStack and 2 or 1, 220 * s) == 2;
+        if v and not full then v = false; auction.say(('Only a full stack (%d) sells as a stack.'):format(st), false); end
+        M.setSellStack(v);
         cy = cy + 34 * s;
     else
-        V.sellStack = false;
+        M.setSellStack(false);
     end
     local footer = 120 * s;
     sales(dl, dx, cy, dw, y + h - footer - cy, it.id, V.sellStack);
@@ -627,30 +709,38 @@ local function sell(dl, x, y, w, h)
     imgui.PopItemWidth();
     if V.price[1] ~= before then auction.fee = nil; end
     local f = auction.fee;
-    local ready = f and f.fee and f.index == it.index and f.stack == V.sellStack and f.price == (tonumber(V.price[1]) or 0);
+    local ready = f and f.fee and f.index == it.index and f.id == it.id and f.stack == V.sellStack and f.price == amount(V.price[1]);
     if ready then
         W.text(dl, dx + 210 * s, by + 4 * s, ('Fee: %s gil'):format(fmt(f.fee)), theme.C.dim, 13);
     end
-    -- List: the server wants the fee asked first, so a List before its answer asks it, then lists once
-    -- the answer (for this item, price and kind) comes
+    -- List: the server wants the fee asked first, so a List before its answer asks it; the answer (for this
+    -- item, price and kind) then asks: list it, for that fee? Yes lists.
     local want = V.listAfterFee;
     if want then
-        if not f or want.index ~= it.index or want.stack ~= V.sellStack or want.price ~= (tonumber(V.price[1]) or 0)
+        if not f or want.index ~= it.index or want.stack ~= V.sellStack or want.price ~= amount(V.price[1])
                 or auction.now() - want.at > 8 then
             V.listAfterFee = nil;   -- refused, changed meanwhile, or no answer
         elseif ready then
             V.listAfterFee = nil;
-            local ok, why = auction.list();
-            if not ok then auction.say(why, false); end
+            V.listAsk = { index = it.index, id = it.id, stack = V.sellStack, price = want.price };
         end
     end
+    local ask = M.listAskNow(it);
     imgui.SetCursorScreenPos({ dx + dw - 180 * s, by - 2 * s });
-    if W.button('##ahlist', V.listAfterFee and 'Listing...' or 'List', 180 * s, 30 * s) and not V.listAfterFee then
+    if ask then   -- asked, with the fee: Yes lists it, No drops it
+        if W.button('##ahlistyes', 'Yes', 88 * s, 30 * s) then
+            local ok, why = M.confirmList(it);
+            if not ok and why then auction.say(why, false); end
+        end
+        imgui.SetCursorScreenPos({ dx + dw - 88 * s, by - 2 * s });
+        if W.button('##ahlistno', 'No', 88 * s, 30 * s) then V.listAsk = nil; end
+        W.text(dl, dx, by + 38 * s, ('List %s at %s gil? Fee %s gil.'):format(V.sellStack and ('a stack of %d'):format(st) or 'one',
+            fmt(ask.price), fmt(f.fee)), theme.C.orange, 12);
+    elseif W.button('##ahlist', V.listAfterFee and 'Listing...' or 'List', 180 * s, 30 * s) and not V.listAfterFee then
         if ready then
-            local ok, why = auction.list();
-            if not ok then auction.say(why, false); end
+            V.listAsk = { index = it.index, id = it.id, stack = V.sellStack, price = f.price };
         else
-            local price = tonumber(V.price[1]) or 0;
+            local price = amount(V.price[1]);
             local ok, why = auction.askFee(it, price, V.sellStack);
             if ok then
                 V.listAfterFee = { index = it.index, stack = V.sellStack, price = price, at = auction.now() };
@@ -659,7 +749,9 @@ local function sell(dl, x, y, w, h)
             end
         end
     end
-    W.text(dl, dx, by + 38 * s, ('Sale slots in use: %d / %d'):format(#auction.salesList(), auction.SLOTS), theme.C.dim, 12);
+    if not ask then
+        W.text(dl, dx, by + 38 * s, ('Sale slots in use: %d / %d'):format(#auction.salesList(), auction.SLOTS), theme.C.dim, 12);
+    end
     news(dl, dx, by + 60 * s);
 end
 

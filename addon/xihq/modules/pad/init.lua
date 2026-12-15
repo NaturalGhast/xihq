@@ -302,10 +302,46 @@ end
 
 local GAME_KEYS = { up = 0xC8, down = 0xD0, left = 0xCB, right = 0xCD, a = 0x1C, b = 0x01 };
 
-local function anyInput(b, ax)
-    if next(b) then return true; end
-    for _, k in ipairs({ 'lx', 'ly', 'rx', 'ry' }) do if math.abs(ax[k] or 0) > input.STICK_DEAD then return true; end end
-    return false;
+M.PUSH = 0.5;   -- a stick pushed this far, from rest (inside STICK_DEAD), is the pad picked up
+local STICKS = { 'lx', 'ly', 'rx', 'ry' };
+
+---Whether the pad was picked up this frame (issue 16: a pad plugged in and left alone never turns controller mode
+---on, hides the mouse or keeps the pad "in use"): a button pressed, or a stick pushed past M.PUSH from rest.
+--- * A stick held out, drifting or sitting off centre counts once at most, till it's back inside STICK_DEAD.
+--- * The pad (re)appearing (the game's first XInput read since load or since it was unplugged; a DirectInput axis's
+---   first value): what it holds then was held before, no press: its buttons are "stuck" (no press, no release,
+---   till let go) and its sticks out (till at rest). A misread axis (one resting at an end), a worn trigger, a
+---   button held down as the game starts: none of them ever counts.
+--- pressed / released (edges) lose the stuck buttons. xi: the XInput state this frame (nil: none fresh).
+local function padMoved(b, ax, xi, pressed, released)
+    local di = L.di;
+    -- (XInput reads the whole pad each time; DirectInput's fields come as they change: a button's first is a press)
+    local came = xi ~= nil and not L.xiWas;
+    L.xiWas = xi ~= nil;
+    L.stuck, L.stickOut, L.diAxSeen = L.stuck or {}, L.stickOut or {}, L.diAxSeen or {};
+    if came then
+        for n, v in pairs(xi.b or {}) do if v then L.stuck[n] = true; end end
+        local names = {};
+        for n in pairs(L.stuck) do names[#names + 1] = n; end
+        if #names > 0 then table.sort(names); log('pad: held as it came, not pressed: %s', table.concat(names, ' ')); end
+    end
+    for n in pairs(L.stuck) do
+        if not b[n] then L.stuck[n] = nil; released[n] = nil;   -- (let go: nothing fires; pressed again: a press)
+        else pressed[n] = nil; end
+    end
+    local moved = next(pressed) ~= nil;
+    for _, k in ipairs(STICKS) do
+        local v = math.abs(ax[k] or 0);
+        local first = di.ax[k] ~= nil and not L.diAxSeen[k];
+        if di.ax[k] ~= nil then L.diAxSeen[k] = true; end
+        if came or first then L.stickOut[k] = v >= input.STICK_DEAD or nil;   -- (as it came: no push)
+        elseif v < input.STICK_DEAD then L.stickOut[k] = nil;
+        elseif v >= M.PUSH and not L.stickOut[k] then
+            L.stickOut[k] = true;   -- (out: not again till it's back at rest)
+            moved = true;
+        end
+    end
+    return moved;
 end
 
 ---The buttons pressed this frame and let go (sets), from the pad's state now.
@@ -381,6 +417,26 @@ end
 function M.startCapture(id, slot)
     M.capturing, M.captureNote, L.capMods = id, nil, nil;
     M.captureSlot = slot or 1;
+    M.captureAt, M.captureSeenAt = M.sys.now(), M.sys.now();
+end
+
+-- A pick nobody can see is dropped: its row not drawn for CAPTURE_UNSEEN seconds (the settings closed, another
+-- page), or no button for CAPTURE_MAX. Left running, the game got no button or right stick, and the next button
+-- pressed took a control from its owner (review H4, 2026-12-14).
+M.CAPTURE_UNSEEN, M.CAPTURE_MAX = 0.5, 10;
+
+---The Controller page drew the row being picked (each frame it does).
+function M.captureShown() M.captureSeenAt = M.sys.now(); end
+
+---Drops a pick gone stale (above). True when it did.
+function M.captureStale()
+    if not M.capturing then return false; end
+    local now = M.sys.now();
+    if now - (M.captureSeenAt or now) <= M.CAPTURE_UNSEEN and now - (M.captureAt or now) <= M.CAPTURE_MAX then
+        return false;
+    end
+    M.capturing, M.captureNote, L.capMods = nil, nil, nil;
+    return true;
 end
 
 local MODS = { l1 = true, r1 = true, l2 = true, r2 = true };
@@ -443,7 +499,8 @@ end
 
 ---The pad in use: the mouse cursor hidden (Windows', XIHQ's, ImGui's: modules/ui/cursor padHidden, as B with nothing
 ---left gives), until the mouse moves or clicks (modules/pad/nav mouseSeen). Not while the pad's own cursor is on.
----XIHQ off (or classic) with it hidden by the pad: shown again. used: pad input this frame, XIHQ on.
+---XIHQ off (or classic) with it hidden by the pad: shown again. used: the pad picked up this frame (padMoved: a
+---press, a stick pushed from rest; not a stick held or drifting), XIHQ on.
 function M.hideMouse(used)
     local cur = package.loaded['modules.ui.cursor'];
     if not cur then return; end
@@ -492,6 +549,7 @@ end
 function M.tick()
     M.ticks = (M.ticks or 0) + 1;
     local now = M.sys.now();
+    M.captureStale();
     lateCheck(now);
     M.dropLog(now);
     local xi = (L.xi and now - L.xi.t < M.XI_FRESH) and L.xi or nil;
@@ -501,7 +559,9 @@ function M.tick()
         if okT then pcall(ct.frame, now, L.xi and L.xi.t, ax); end
     end
     L.b, L.ax = b, ax;
-    if not M.on and anyInput(b, ax) and (not M.S or rawget(M.S, 'enabled') ~= false) then
+    local pressed, released = edges(b);
+    local moved = padMoved(b, ax, xi, pressed, released);   -- (stuck buttons out of pressed / released)
+    if not M.on and moved and (not M.S or rawget(M.S, 'enabled') ~= false) then
         M.on = true;
         M.seenVia = xi and 'XInput' or (next(L.fake) and 'test') or 'DirectInput';
         log('pad: controller mode on (%s)', M.seenVia);
@@ -520,10 +580,9 @@ function M.tick()
         end
         if M.nav and M.context == 'windows' then M.nav.enter(); end
     end
-    local pressed, released = edges(b);
     for n in pairs(pressed) do L.downAt[n] = now; end
-    if anyInput(b, ax) then M.padAt = now; end   -- (the pad's hints show while it's what's in use)
-    M.hideMouse(M.context ~= 'off' and anyInput(b, ax));
+    if moved then M.padAt = now; end   -- (the pad's hints show while it's what's in use)
+    M.hideMouse(M.context ~= 'off' and moved);
     -- XIHQ hidden for a screenshot (modules/ui/hideall): a button XIHQ would act on only shows it again (sticks
     -- still move; in the game's own menus the pad is the game's)
     local hidden = package.loaded['modules.ui.hideall'];
@@ -754,7 +813,7 @@ end
 function M.reset()
     L.xi, L.di = nil, { b = {}, ax = {}, t = nil, ranges = {}, passed = {} };
     L.fake, L.b, L.ax, L.prev, L.downAt, L.used, L.keys = {}, {}, {}, {}, {}, {}, {};
-    L.palHeld = nil;
+    L.palHeld, L.stickOut, L.stuck, L.diAxSeen, L.xiWas = nil, nil, nil, nil, nil;
     M.on, M.context = false, 'off';
 end
 

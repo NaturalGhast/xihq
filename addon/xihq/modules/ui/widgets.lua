@@ -543,7 +543,7 @@ local NO_SLOT_OPTS = {};
 function W.slot(id, size, icon, opts)
     opts = opts or NO_SLOT_OPTS;
     local x, y, hover = hit(id, size, size);
-    local dl = imgui.GetWindowDrawList();
+    local dl = opts.dl or imgui.GetWindowDrawList();   -- (opts.dl: the window's, the caller's already)
     if opts.draw then
         opts.draw(dl, x, y, x + size, y + size, hover);
     else
@@ -557,7 +557,8 @@ function W.slot(id, size, icon, opts)
     if opts.worn then W.equippedMark(dl, x, y); end
     if opts.selected then dl:AddRect(SLOT_A, SLOT_B, theme.u32(theme.C.accent), 5 * S(), 0, 2.5 * S()); end
     SLOT_BOX[1], SLOT_BOX[2], SLOT_BOX[3], SLOT_BOX[4] = x, y, x + size, y + size;
-    return hover, imgui.IsItemClicked(0), imgui.IsItemClicked(1), (hover and imgui.IsMouseDoubleClicked(0)) or W.padClicked(2),
+    if not hover then return false, false, false, W.padClicked(2), SLOT_BOX; end   -- (not under the mouse: no click on it)
+    return hover, imgui.IsItemClicked(0), imgui.IsItemClicked(1), imgui.IsMouseDoubleClicked(0) or W.padClicked(2),
         SLOT_BOX;
 end
 
@@ -643,6 +644,20 @@ W.ELEMENT = {
 local KIND = { ja = { 0.92, 0.72, 0.35 }, ws = { 0.95, 0.50, 0.30 }, pet = { 0.60, 0.85, 0.60 }, cmd = { 0.70, 0.70, 0.75 }, macro = { 0.55, 0.75, 0.95 } };
 
 local okIcons, icons = nil, nil;
+local GA, GB, GUV0, GUV1 = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 1, 1 };   -- (points handed to ImGui, kept: it copies them)
+local GREY = { 0.7, 0.7, 0.7 };
+local DARK = setmetatable({}, { __mode = 'k' });   -- a glyph's colour -> its disc's dark copy
+local INITIALS, nInitials = {}, 0;                 -- an action's name -> the two letters on its glyph
+local function initials(name)
+    local init = INITIALS[name];
+    if init then return init; end
+    init = name:gsub('[^%w%s]', ''):gsub('(%w)%w*%s*', '%1'):sub(1, 2);
+    if #init < 2 then init = name:sub(1, 2); end
+    if nInitials >= 1024 then INITIALS, nInitials = {}, 0; end
+    INITIALS[name], nInitials = init, nInitials + 1;
+    return init;
+end
+W.glyphInitials = initials;
 
 ---Draws an action as a glyph: a disc in its element's colour (or its kind's) with its initials; or, when the
 ---player set a picture of their own on it (modules/ui/icons), that picture.
@@ -652,17 +667,21 @@ function W.actionGlyph(dl, x0, y0, x1, y1, a)
     local own = okIcons and a and icons.texture(a);
     if own then
         local k = (x1 - x0) * 0.04;
-        dl:AddImage(own.ptr, { x0 + k, y0 + k }, { x1 - k, y1 - k }, { 0, 0 }, { 1, 1 }, theme.white());
+        GA[1], GA[2], GB[1], GB[2] = x0 + k, y0 + k, x1 - k, y1 - k;
+        dl:AddImage(own.ptr, GA, GB, GUV0, GUV1, theme.white());
         return;
     end
-    local c = (a.kind == 'ma' and W.ELEMENT[a.element or -1]) or KIND[a.kind] or { 0.7, 0.7, 0.7 };
+    local c = (a.kind == 'ma' and W.ELEMENT[a.element or -1]) or KIND[a.kind] or GREY;
+    local dark = DARK[c];
+    if not dark then dark = { c[1] * 0.35, c[2] * 0.35, c[3] * 0.35 }; DARK[c] = dark; end
     local cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.40;
-    dl:AddCircleFilled({ cx, cy }, r, theme.u32({ c[1] * 0.35, c[2] * 0.35, c[3] * 0.35 }, 0.95), 24);
-    dl:AddCircleFilled({ cx, cy - r * 0.15 }, r * 0.82, theme.u32(c, 0.55), 24);
-    dl:AddCircle({ cx, cy }, r, theme.u32(c, 0.95), 24, 1.5 * s);
+    GA[1], GA[2] = cx, cy;
+    dl:AddCircleFilled(GA, r, theme.u32(dark, 0.95), 24);
+    GB[1], GB[2] = cx, cy - r * 0.15;
+    dl:AddCircleFilled(GB, r * 0.82, theme.u32(c, 0.55), 24);
+    dl:AddCircle(GA, r, theme.u32(c, 0.95), 24, 1.5 * s);
     local name = a.name or '?';
-    local init = name:gsub('[^%w%s]', ''):gsub('(%w)%w*%s*', '%1'):sub(1, 2);
-    if #init < 2 then init = name:sub(1, 2); end
+    local init = initials(name);
     local size = math.max(10, (x1 - x0) * 0.42 / s);
     W.textCentre(dl, cx, cy - size * s * 0.62, init, theme.C.title, size, true);
 end

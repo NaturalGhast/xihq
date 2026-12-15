@@ -13,7 +13,9 @@
 *   right-click an enemy      target it and start attacking; again on the one you're attacking stops
 *   right-click a player      a menu: Send tell, Trade, View bazaar, Check, Follow, Assist, and Invite to party, or
 *                             for a party member (when you lead) Promote to leader / Kick from party
-*   right-click a trust       a menu: Check, Follow, Assist, Dismiss
+*                             (Trade greyed past M.TRADE_RANGE)
+*   right-click a trust       a menu: Check, Follow, Assist, Dismiss; on XI Forever (a squad mate) Trade too:
+*                             the NPC trade, in XIHQ's Trade window
 *   right-click a pet         a menu: Check; your own: its job's Retreat / Heel / Retrieve and Release / Leave /
 *                             Deactivate / Dismiss
 *   right-click yourself      your own menu (with Right-click self for your menu, ui.rclick_self, or Click to
@@ -82,6 +84,30 @@ function M.kind(idx)
     end
     if bit.band(spawn, SPAWN_PC) ~= 0 then return 'player'; end
     return 'npc';
+end
+
+-- Trade: how near they must be (yalms; the game's, as windows/trade shows it).
+M.TRADE_RANGE = 6;
+
+---Whether the server takes an NPC trade to a party member who isn't a player (XI Forever's squad mates: gear,
+---scrolls, juice, medicine). Never on the live game, where a Trust takes nothing. A seam.
+M.squadTrade = function ()
+    local ok, on = pcall(function () return require('lib.serverprofile').feature('squadtrade'); end);
+    return ok and on == true;
+end
+
+---Whether an item trade to idx goes as to an NPC (XIHQ's Trade window): an NPC, or a squad mate where the
+---server takes those.
+function M.tradesAsNpc(idx, kind)
+    kind = kind or M.kind(idx);
+    return kind == 'npc' or (kind == 'trust' and M.squadTrade());
+end
+
+---Too far to trade with idx (in sight): their distance, else nil.
+function M.tooFarToTrade(idx)
+    local e = game.entity(idx);
+    if e and (tonumber(e.dist) or 0) > M.TRADE_RANGE then return e.dist; end
+    return nil;
 end
 
 ---Whether an NPC fights beside you (a mission's ally): a person, not a thing (a Home Point, a door, a ???: see
@@ -259,6 +285,11 @@ function M.menuFor(idx, kind, n)
     end
     local list = {};
     local function add(label, fn) list[#list + 1] = { label, fn }; end
+    -- Trade: greyed when they're too far (the server would refuse it)
+    local function addTrade(fn)
+        local far = M.tooFarToTrade(idx);
+        list[#list + 1] = { 'Trade', fn, far and true or nil, tip = far and 'Too far away.' or nil };
+    end
     -- Magic, Abilities, Items: what you can use on them (modules/ui/rclickacts), in sight only
     local function acts()
         if not here then return; end
@@ -338,13 +369,13 @@ function M.menuFor(idx, kind, n)
         if here then
             local ptrade = require('modules.ui.ptrade');
             if ptrade.enabled then   -- XIHQ's Trade window: ask them, and wait there
-                add('Trade', function ()
+                addTrade(function ()
                     local ok, why = ptrade.request(game.entity(idx));
                     if not ok then ptrade.say(why or 'You cannot trade now.', false); end
                     if M.wm then M.wm.open('ptrade'); end
                 end);
             else
-                add('Trade', onTarget('/trade <t>'));
+                addTrade(onTarget('/trade <t>'));
             end
             add('View bazaar', function ()
                 if M.wm then require('modules.ui.windows.bazaar').view(M.wm, idx); end
@@ -376,6 +407,12 @@ function M.menuFor(idx, kind, n)
         add('Check', onTarget('/check <t>'));
         add('Follow', onTarget('/follow <t>'));
         add('Assist', onTarget('/assist <t>'));
+    end
+    if kind == 'trust' and here and M.squadTrade() then   -- a squad mate: the NPC trade, in XIHQ's Trade window
+        addTrade(function ()
+            targeting().set(idx);
+            if M.wm then require('modules.ui.windows.trade').open(M.wm); end
+        end);
     end
     if kind == 'trust' then
         add('Dismiss', function () run('/refa ' .. q); end);
@@ -706,7 +743,7 @@ end
 function M.dropped(d, x, y)
     if not M.enabled or not d or d.kind ~= 'item' or not d.gear then return false; end
     local ok, idx = pcall(function () return targeting().at(x, y); end);
-    if not ok or not idx or M.kind(idx) ~= 'npc' then return false; end
+    if not ok or not idx or not M.tradesAsNpc(idx) then return false; end
     local g = d.gear;
     if g.bag ~= 0 or g.worn then return false; end
     for _, it in ipairs(game.bagItems(0)) do

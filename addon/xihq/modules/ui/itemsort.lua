@@ -274,7 +274,7 @@ M.refused = {};      -- bag -> { [key] = true }: part stacks the server left as 
 M.kept = {};         -- bag -> { [id] = { before, after, at } }: a Split's stacks, left apart until they change
 M.soon = {};         -- bag -> { ids = { [id] = true }, at }: just moved into: merged once the item shows there
 M.BAGS = { 0, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 1, 9, 2, 4 };
-M.BUSY_WINDOWS = { 'trade', 'ptrade', 'shop', 'synth', 'bazaar', 'auction', 'delivery', 'moogle', 'mogstore' };
+M.BUSY_WINDOWS = { 'trade', 'ptrade', 'shop', 'guild', 'synth', 'bazaar', 'auction', 'delivery', 'moogle', 'mogstore' };
 
 -- Seams (tests set these).
 M.items_of = function (bag) return require('modules.ui.game').bagItems(bag); end

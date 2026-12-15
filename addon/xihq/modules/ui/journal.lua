@@ -56,14 +56,14 @@ end
 M.J = J;
 
 local dirtyAt;
-M.rev = 0;   -- counts changes to the logs and choices: what's built from them (the Duty List) is built again
+M.rev = 0;   -- counts changes to the logs and choices: what's built from them (the Duty Tracker) is built again
 local function changed()
     dirtyAt = dirtyAt or os.clock();
     M.rev = M.rev + 1;
 end
 M.changed = changed;
 
----The Duty List's part of the settings: { story (the storyline shown), area (the quest area's log),
+---The Duty Tracker's part of the settings: { story (the storyline shown), area (the quest area's log),
 ---quests (how many shown, 0-5) }.
 M.DUTY_QUESTS = 5;
 function M.duty()

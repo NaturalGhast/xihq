@@ -22,6 +22,10 @@ M.USAGE = {
     'shot [hide|ui]               a screenshot, path logged (Ashita\'s plugin; ui: /xihq shot, with XIHQ)',
     'journal <page> [list]        the Journal turned to keyitems, quests or missions; quests: current or complete',
     'dropitem <n> <name>          drops n of the Inventory item by that name (the right-click Drop); waits for the bag to change',
+    'split <n> <name> [bag]       splits n off the first part stack by that name in a bag (0: Inventory); waits for it',
+    'moveitem <n> <name> <from> <to>  moves n of the first stack by that name from one bag to another; waits for it',
+    'stacks <name>                logs that item\'s stacks in every bag (bag:slot xcount)',
+    'stack all|<name>             Stack all (or one item\'s Stack) from the Inventory; waits for it to end, logs the note',
     'state                        logs zone, position, target, open game menu',
     'log <text>                   a line in the log',
     'pad <buttons> [seconds]      pad buttons held, as a pad: a, b, x, y, up..right, l1 r1 l2 r2 l3 r3, start, select (l2+a)',
@@ -148,6 +152,21 @@ function M.line(text)
         local n, name = rest:match('^(%d+)%s+(.+)$');
         if not n or tonumber(n) < 1 then return nil, 'dropitem: count name'; end
         return { op = 'dropitem', count = tonumber(n), text = name };
+    elseif word == 'split' then   -- the Inventory's Split..., Move to... and Stack as steps (modules/ui/stacker)
+        local n, name, bag = rest:match('^(%d+)%s+(.-)%s+(%d+)$');
+        if not n then n, name = rest:match('^(%d+)%s+(.+)$'); end
+        if not n or tonumber(n) < 1 then return nil, 'split: count name [bag]'; end
+        return { op = 'split', count = tonumber(n), text = name, bag = tonumber(bag) or 0 };
+    elseif word == 'moveitem' then
+        local n, name, from, to = rest:match('^(%d+)%s+(.-)%s+(%d+)%s+(%d+)$');
+        if not n or tonumber(n) < 1 then return nil, 'moveitem: count name from to'; end
+        return { op = 'moveitem', count = tonumber(n), text = name, from = tonumber(from), to = tonumber(to) };
+    elseif word == 'stacks' then
+        if rest == '' then return nil, 'stacks: name'; end
+        return { op = 'stacks', text = rest };
+    elseif word == 'stack' then
+        if rest == '' then return nil, 'stack: all or a name'; end
+        return { op = 'stack', text = rest };
     elseif word == 'state' then
         return { op = 'state' };
     elseif word == 'chatclose' then   -- XIHQ's chat input closed, as its Esc does (a held Esc never reaches it)

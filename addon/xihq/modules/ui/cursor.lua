@@ -1001,6 +1001,10 @@ frame = function (S)
     local function toXihq(kind)
         if M.settle('xihq', afterLook) then asXihq(kind); else asWindows(nil, io.WantCaptureMouse); end
     end
+    -- another add-on's window drawn over Ashita's (XIris's panel, lib/overlays) has the mouse: XIHQ's own would be
+    -- drawn under it, Windows' shows over it
+    local okO, other = pcall(function () return require('lib.overlays').hasMouse(); end);
+    if okO and other == true then toWindows("another add-on's window", true, false); return; end
     if M.yielding() then toWindows("the game's own (it kept showing Windows')", true, io.WantCaptureMouse); return; end
     local busy = M.sys.busy() or M.buttonBusy(S);
     if busy then

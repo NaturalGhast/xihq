@@ -77,12 +77,13 @@ function M.reach(a)
 end
 
 ---Your target's distance and hitbox now (nil: no target).
+local function hitboxOf(idx) return AshitaCore:GetMemoryManager():GetEntity():GetModelHitboxSize(idx); end
 function M.targetSpan()
     local idx = game.targetIndex();
     if not idx or idx == 0 then return nil; end
     local d = game.targetDistance();
     if not d then return nil; end
-    local okH, hb = pcall(function () return AshitaCore:GetMemoryManager():GetEntity():GetModelHitboxSize(idx); end);
+    local okH, hb = pcall(hitboxOf, idx);
     return d, (okH and tonumber(hb)) or 0;
 end
 
@@ -109,10 +110,12 @@ function M.shown(bar) return data.shown(bar); end
 ---A bar's size (unscaled), as laid out now; where its slots start (pad); the page column's width (left of
 ---the slots) and the lock's (right of them). The box has pad on both sides, the larger of the two, so its
 ---centre is the slots' centre: centred (the default places, HUD Layout's Default), the slots line up.
-local boxKeys = {};
+local boxKeys, boxes = {}, {};
 local function packBox(bar)
-    local w, h, pad, left, right, top = M.boxNow(bar);
-    return { w, h, pad, left, right, top };
+    local b = boxes[bar];   -- (one table a bar, filled again each frame)
+    if not b then b = {}; boxes[bar] = b; end
+    b[1], b[2], b[3], b[4], b[5], b[6] = M.boxNow(bar);
+    return b;
 end
 ---A bar's box: width, height, pad, left, right, top (M.boxNow). Kept for the frame while XIHQ draws: each bar's
 ---width, height, clicks and slots asked for it, each time through its options and its pet strip.
@@ -152,10 +155,27 @@ end
 
 function M.locked() return M.S and rawget(M.S, 'lock') == true; end
 
+-- A slot's control id ('hb1_3') and its ImGui id ('##hb1_3'), made once; a key's short name by its number.
+local CONTROL_ID, ITEM_ID, SHORT = {}, {}, {};
+local function slotIds(bar, n)
+    local c = CONTROL_ID[bar];
+    if not c then c, ITEM_ID[bar] = {}, {}; CONTROL_ID[bar] = c; end
+    local id = c[n];
+    if not id then
+        id = ('hb%d_%d'):format(bar, n);
+        c[n], ITEM_ID[bar][n] = id, '##' .. id;
+    end
+    return id, ITEM_ID[bar][n];
+end
+M.slotIds = slotIds;
+
 local function keyLabel(bar, n)
     if not M.keys then return ''; end
-    local k = (M.keys.keyShown or M.keys.keyFor)(('hb%d_%d'):format(bar, n));
-    return dik.short(k);   -- FFXIV's: '1', 'c1' (Ctrl), 'a1' (Alt), 's1' (Shift)
+    local k = (M.keys.keyShown or M.keys.keyFor)((slotIds(bar, n)));
+    if not k then return dik.short(k); end
+    local t = SHORT[k];
+    if not t then t = dik.short(k); SHORT[k] = t; end   -- FFXIV's: '1', 'c1' (Ctrl), 'a1' (Alt), 's1' (Shift)
+    return t;
 end
 
 -- A macro's slot: Ctrl+click opens it in the editor (windows/macroedit), as does Edit macro on its menu.
@@ -215,7 +235,12 @@ end
 function M.recastDone(a, left)
     local key = tostring(a.kind) .. ':' .. tostring(a.id);
     if left <= 0 then M.recastTotal[key] = nil; return 1; end
-    local total = math.max(M.recastTotal[key] or 0, left, (a.kind == 'ma' and a.recastDelay) or 0);
+    local own = (a.kind == 'ma' and a.recastDelay) or 0;
+    if a.kind == 'item' then   -- gear with a timer: the whole wait of the one counting (its reuse, or after putting it on)
+        local ok, _, t = pcall(function () return require('modules.ui.itemrecast').left(a.id); end);
+        own = (ok and t) or 0;
+    end
+    local total = math.max(M.recastTotal[key] or 0, left, own);
     M.recastTotal[key] = total;
     return 1 - left / total;
 end
@@ -238,29 +263,55 @@ function M.gsNumber(dl, x1, y1, n, s)
     W.textRight(dl, r - 3 * s, b - 16 * s, txt, theme.C.title, 13, true, false);
 end
 
+-- A slot's boxes, kept (ImGui copies the points), and its colours, made once.
+local RA, RB = { 0, 0 }, { 0, 0 };
+local CTX = {};   -- M.slotFrame's
+---Notes a box that takes clicks in a bar's hits (its tables kept from frame to frame).
+local function addHit(t, x0, y0, x1, y1)
+    local n = (t.n or #t) + 1;
+    t.n = n;
+    local r = t[n];
+    if not r then r = {}; t[n] = r; end
+    r[1], r[2], r[3], r[4] = x0, y0, x1, y1;
+end
+local function slotRect(x0, y0, x1, y1)
+    RA[1], RA[2], RB[1], RB[2] = x0, y0, x1, y1;
+    return RA, RB;
+end
+local UV0, UV1 = { 0, 0 }, { 1, 1 };
+local SLOT_BG, WHITE3, FRAME_C = { 0.05, 0.06, 0.08 }, { 1, 1, 1 }, { 0.85, 0.85, 0.9 };
+local BLACK3, NONE_C, SHORT_C = { 0, 0, 0 }, { 0.08, 0.08, 0.08 }, { 0.12, 0, 0 };
+M.slotRect = slotRect;
+
 -- An empty slot, or the face of an action (its icon or glyph, FFXIV's frame over it).
 local function face(d, x0, y0, x1, y1, a, icon, hover)
     local s = theme.s;
     local inset = (x1 - x0) * 0.085;
     if not theme.piece(d, M.PIECE.empty, x0, y0, x1, y1) then
-        d:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0.05, 0.06, 0.08 }, 0.55), 6 * s);
-        d:AddRect({ x0, y0 }, { x1, y1 }, theme.u32({ 1, 1, 1 }, 0.12), 6 * s, 0, 1 * s);
+        local p, q = slotRect(x0, y0, x1, y1);
+        d:AddRectFilled(p, q, theme.u32(SLOT_BG, 0.55), 6 * s);
+        d:AddRect(p, q, theme.u32(WHITE3, 0.12), 6 * s, 0, 1 * s);
     end
     if not a then
-        if hover then d:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 1, 1, 1 }, 0.06), 6 * s); end
+        if hover then local p, q = slotRect(x0, y0, x1, y1); d:AddRectFilled(p, q, theme.u32(WHITE3, 0.06), 6 * s); end
         return;
     end
     if icon then
-        d:AddImage(icon.ptr, { x0 + inset, y0 + inset }, { x1 - inset, y1 - inset }, { 0, 0 }, { 1, 1 }, theme.white());
+        local p, q = slotRect(x0 + inset, y0 + inset, x1 - inset, y1 - inset);
+        d:AddImage(icon.ptr, p, q, UV0, UV1, theme.white());
     elseif a.kind == 'gs' and a.iconJob then   -- a gear set shown by its job
         require('modules.ui.windows.hud').jobIcon(d, x0 + inset, y0 + inset, (x1 - x0) - 2 * inset, a.iconJob, s);
     else
         W.actionGlyph(d, x0 + inset * 0.6, y0 + inset * 0.6, x1 - inset * 0.6, y1 - inset * 0.6, a);
     end
     if not theme.piece(d, M.PIECE.frame, x0, y0, x1, y1) then
-        d:AddRect({ x0 + 1 * s, y0 + 1 * s }, { x1 - 1 * s, y1 - 1 * s }, theme.u32({ 0.85, 0.85, 0.9 }, 0.55), 6 * s, 0, 1.5 * s);
+        local p, q = slotRect(x0 + 1 * s, y0 + 1 * s, x1 - 1 * s, y1 - 1 * s);
+        d:AddRect(p, q, theme.u32(FRAME_C, 0.55), 6 * s, 0, 1.5 * s);
     end
-    if hover then d:AddRectFilled({ x0 + inset, y0 + inset }, { x1 - inset, y1 - inset }, theme.u32({ 1, 1, 1 }, 0.12), 4 * s); end
+    if hover then
+        local p, q = slotRect(x0 + inset, y0 + inset, x1 - inset, y1 - inset);
+        d:AddRectFilled(p, q, theme.u32(WHITE3, 0.12), 4 * s);
+    end
 end
 
 -- The recast: FFXIV's sweep (dark, clearing clockwise) and the seconds left.
@@ -268,7 +319,8 @@ local function recastOver(dl, x0, y0, x1, y1, a, left, s, size)
     local done = M.recastDone(a, left);
     local k = math.max(1, math.min(81, 1 + math.floor(done * 80)));
     if not theme.piece(dl, M.PIECE.recast, x0, y0, x1, y1, nil, k) then
-        dl:AddRectFilled({ x0, y0 }, { x1, y1 }, theme.u32({ 0, 0, 0 }, 0.6), 6 * s);
+        local p, q = slotRect(x0, y0, x1, y1);
+        dl:AddRectFilled(p, q, theme.u32(BLACK3, 0.6), 6 * s);
     end
     size = size or 17;
     W.textCentre(dl, (x0 + x1) / 2, (y0 + y1) / 2 - size * 0.6 * s, W.fmtTime(left), theme.C.title, size, true, true);
@@ -277,6 +329,21 @@ M.face, M.recastOver = face, recastOver;   -- the pet buttons' (windows/petstrip
 
 -- The extras: (paging) a slim chevron pair with the page shown between, or (numbers) the page alone, just
 -- left of the slots; bar 1's lock just right of them, centred on the bar's height.
+local ARROW_IDS = {};
+local LA, LB, LC = { 0, 0 }, { 0, 0 }, { 0, 0 };
+local function arrow(bar, dl, s, cx, left, id, y, up, dir)
+    local aw, ah = 9 * s, 4 * s;
+    imgui.SetCursorScreenPos((slotRect(cx - left / 2 * s, y - 4 * s, 0, 0)));
+    local _, _, hover = W.hit(id, left * s, ah + 8 * s);
+    local c = hover and 0xFFFFFFFF or 0x9CFFFFFF;
+    local tip, base = up and y or y + ah, up and y + ah or y;
+    local th = (hover and 1.6 or 1.2) * s;
+    LA[1], LA[2], LB[1], LB[2], LC[1], LC[2] = cx - aw / 2, base, cx, tip, cx + aw / 2, base;
+    dl:AddLine(LA, LB, c, th);
+    dl:AddLine(LB, LC, c, th);
+    if hover and not W.drag then W.tip({ { up and 'Next hotbar page' or 'Previous hotbar page', theme.C.title, 13 } }); end
+    if imgui.IsItemClicked(0) then data.step(bar, dir); end
+end
 local function side(bar, win, h)
     local s, dl = win.s, win.dl;
     local w, _, pad, left, right = M.box(bar);
@@ -284,15 +351,16 @@ local function side(bar, win, h)
         local lw, lh = 12 * s, 15 * s;
         local lx = win.x + (w - pad + 3) * s;
         local ly = win.y + h / 2 - lh / 2;
-        imgui.SetCursorScreenPos({ lx - 2 * s, ly - 3 * s });
+        imgui.SetCursorScreenPos((slotRect(lx - 2 * s, ly - 3 * s, 0, 0)));
         M.hit(bar, lx - 2 * s, ly - 3 * s, lx + lw + 2 * s, ly + lh + 3 * s);
         local _, _, hover = W.hit('##hblock', lw + 4 * s, lh + 6 * s);
         local on = M.locked();
         local col = hover and 0xFFFFFFFF or 0xB4FFFFFF;
         if not theme.piece(dl, on and M.PIECE.locked or M.PIECE.unlocked, lx, ly, lx + lw, ly + lh, col) then
             local c = theme.u32(hover and theme.C.title or theme.C.dim);
-            dl:AddRectFilled({ lx, ly + 6 * s }, { lx + lw, ly + lh }, c, 2 * s);
-            dl:AddCircle({ lx + lw / 2, ly + 5 * s }, 3.5 * s, c, 12, 1.5 * s);
+            local p, q = slotRect(lx, ly + 6 * s, lx + lw, ly + lh);
+            dl:AddRectFilled(p, q, c, 2 * s);
+            dl:AddCircle((slotRect(lx + lw / 2, ly + 5 * s, 0, 0)), 3.5 * s, c, 12, 1.5 * s);
         end
         if hover and not W.drag then
             W.tip({ { on and 'Hotbars locked' or 'Hotbars unlocked', theme.C.title, 14 },
@@ -313,24 +381,17 @@ local function side(bar, win, h)
     W.textCentre(dl, cx, cy - 7 * s, type(shown) == 'string' and 'P' or tostring(shown), theme.C.title, 12, true, true);
     if not pages then return; end
     -- thin chevrons, as FFXIV's: an open caret above the number and one below
-    local aw, ah = 9 * s, 4 * s;
-    local function arrow(id, y, up, dir)
-        imgui.SetCursorScreenPos({ cx - left / 2 * s, y - 4 * s });
-        local _, _, hover = W.hit(id, left * s, ah + 8 * s);
-        local c = hover and 0xFFFFFFFF or 0x9CFFFFFF;
-        local tip, base = up and y or y + ah, up and y + ah or y;
-        local th = (hover and 1.6 or 1.2) * s;
-        dl:AddLine({ cx - aw / 2, base }, { cx, tip }, c, th);
-        dl:AddLine({ cx, tip }, { cx + aw / 2, base }, c, th);
-        if hover and not W.drag then W.tip({ { up and 'Next hotbar page' or 'Previous hotbar page', theme.C.title, 13 } }); end
-        if imgui.IsItemClicked(0) then data.step(bar, dir); end
-    end
-    arrow('##hbup' .. bar, cy - 14 * s - ah, true, 1);
-    arrow('##hbdn' .. bar, cy + 10 * s, false, -1);
+    local ah = 4 * s;
+    local ids = ARROW_IDS[bar];
+    if not ids then ids = { '##hbup' .. bar, '##hbdn' .. bar }; ARROW_IDS[bar] = ids; end
+    arrow(bar, dl, s, cx, left, ids[1], cy - 14 * s - ah, true, 1);
+    arrow(bar, dl, s, cx, left, ids[2], cy + 10 * s, false, -1);
 end
 
 local function drawBar(bar, win)
-    M.hits[bar] = { s = win.s };
+    local hits = M.hits[bar];
+    if not hits then hits = {}; M.hits[bar] = hits; end
+    hits.s, hits.n = win.s, 0;
     local pt = pets();
     if pt and pt.hidden(bar) then return; end
     local s = win.s;
@@ -345,12 +406,14 @@ local function drawBar(bar, win)
     local ctx = M.slotFrame(s, dl);
     ctx.hideEmpty = data.hideEmpty(W.drag, W.dropped);
     ctx.hits = M.hits[bar];
+    ctx.windowDl = true;   -- (win.dl is the bar window's own: W.slot needn't ask ImGui for it again, each slot)
     for n = 1, data.SLOTS do
         local col, row = data.place(bar, n);
         local x = win.x + (left + col * (SIZE + GAP)) * s;
         local y = win.y + row * (SIZE + GAP) * s;
         ctx.label = keyLabel(bar, n);
-        M.drawSlot(set, n, x, y, ctx, ('##hb%d_%d'):format(bar, n));
+        local _, itemId = slotIds(bar, n);
+        M.drawSlot(set, n, x, y, ctx, itemId);
     end
 end
 
@@ -359,8 +422,11 @@ function M.slotFrame(s, dl)
     local tDist, tHitbox = M.targetSpan();   -- for the out-of-range tint
     local sc = data.opt('skillchains', true) and require('modules.ui.skillchain') or nil;
     local tgt = sc and sc.target();
-    return { s = s, dl = dl, me = game.me(), tDist = tDist, tHitbox = tHitbox, locked = M.locked(), sc = sc,
-        tgt = tgt, chainOn = sc and tgt and sc.on(tgt), pt = pets(), size = SIZE };
+    local c = CTX;   -- (one table, every field set again: each bar's and the cross hotbar's, drawn one after another)
+    c.s, c.dl, c.me, c.tDist, c.tHitbox, c.locked, c.sc = s, dl, game.me(), tDist, tHitbox, M.locked(), sc;
+    c.tgt, c.chainOn, c.pt, c.size = tgt, sc and tgt and sc.on(tgt), pets(), SIZE;
+    c.hideEmpty, c.hits, c.label, c.windowDl = nil, nil, nil, nil;
+    return c;
 end
 
 ---One slot of a set (a bar's, or the cross hotbar's 'x1'..'x8') at x, y: its face, recast, costs, tooltip, use by a
@@ -379,14 +445,14 @@ function M.drawSlot(set, n, x, y, ctx, id)
     local hideEmpty = ctx.hideEmpty;
     local slot = M.get(set, n);
     if not (hideEmpty and not slot) then
-        if ctx.hits then ctx.hits[#ctx.hits + 1] = { x, y, x + SIZE * s, y + SIZE * s }; end
+        if ctx.hits then addHit(ctx.hits, x, y, x + SIZE * s, y + SIZE * s); end
         AT[1], AT[2] = x, y;
         imgui.SetCursorScreenPos(AT);
         local a = slot and game.resolveShown(slot);
         local icon = a and ((a.kind == 'item' and gfx.item(a.id)) or (a.kind == 'gs' and M.gsIcon(a))) or nil;
-        faceA, faceIcon = a, icon;
+        faceA, faceIcon, SLOT_OPTS.dl = a, icon, ctx.windowDl and dl or nil;
         local hover, _, rclick, _, box = W.slot(id, SIZE * s, icon, SLOT_OPTS);
-        faceA, faceIcon = nil, nil;
+        faceA, faceIcon, SLOT_OPTS.dl = nil, nil, nil;
         local x0, y0, x1, y1 = box[1], box[2], box[3], box[4];
         if a then
             if not locked and not W.drag and imgui.IsItemActive() then   -- (its table made only once pressed)
@@ -396,6 +462,7 @@ function M.drawSlot(set, n, x, y, ctx, id)
             end
             local recast = game.recast(a);
             if pt and pt.hasCharge(a) then recast = 0; end   -- Ready: a charge left, the recast is the next one
+            if recast == 0 and a.kind == 'macro' then recast = game.macroItemWait(a.id); end   -- its Warp Ring's
             local short = ((a.kind == 'ma' or a.kind == 'macro') and me and (a.mp or 0) > me.mp)
                 or (a.kind == 'ws' and me and me.tp < 1000) or (a.kind == 'macro' and me and (a.tp or 0) > me.tp)
                 or (a.kind == 'macro' and (a.range or 0) > 0 and game.macroOutOfRange(a.id) ~= nil)
@@ -405,6 +472,11 @@ function M.drawSlot(set, n, x, y, ctx, id)
                 none = game.itemBlocked(a.id) ~= nil;
                 if not a.gear then
                     W.textRight(dl, x1 - 3 * s, y1 - 16 * s, 'x ' .. tostring(game.itemCount(a.id)), theme.C.title, 12, true, true);
+                elseif a.charged then   -- gear with charges: how many are left
+                    local e = game.itemTimers().best(a.id);
+                    if e and e.max then
+                        W.textRight(dl, x1 - 3 * s, y1 - 16 * s, tostring(e.charges or 0), theme.C.title, 12, true, true);
+                    end
                 end
             elseif a.kind == 'gs' then   -- a gear set: its number on a dark tab; greyed once emptied
                 none = a.gone == true;
@@ -420,8 +492,11 @@ function M.drawSlot(set, n, x, y, ctx, id)
             end
             -- a macro that would stop now (no pet, a pact not learned yet...): greyed
             if a.kind == 'macro' and game.macroNow(a.id).why then none = true; end
-            if none then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.08, 0.08, 0.08 }, 0.66), 4 * s);
-            elseif short then dl:AddRectFilled({ x0 + 3 * s, y0 + 3 * s }, { x1 - 3 * s, y1 - 3 * s }, theme.u32({ 0.12, 0, 0 }, 0.55), 4 * s); end
+            if none or short then
+                local p, q = slotRect(x0 + 3 * s, y0 + 3 * s, x1 - 3 * s, y1 - 3 * s);
+                if none then dl:AddRectFilled(p, q, theme.u32(NONE_C, 0.66), 4 * s);
+                else dl:AddRectFilled(p, q, theme.u32(SHORT_C, 0.55), 4 * s); end
+            end
             if recast > 0 then recastOver(dl, x0, y0, x1, y1, a, recast, s); else M.recastDone(a, 0); end
             local hl = chainOn and sc.forAction(a, tgt);
             if hl then M.highlight(dl, x0, y0, x1, y1, hl, s); end
@@ -435,7 +510,7 @@ function M.drawSlot(set, n, x, y, ctx, id)
                 else M.flash = nil; end
             end
             if hover and not W.drag then slotTip(a); end
-            if imgui.IsItemDeactivated() and hover and not W.drag and not W.lastDropped and not M.editClick(a) then
+            if hover and not W.drag and imgui.IsItemDeactivated() and not W.lastDropped and not M.editClick(a) then
                 M.useSet(set, n);
             end
             if rclick then
@@ -532,12 +607,12 @@ end
 
 -- Where each bar drew something that takes clicks last frame (its slots, the pet buttons, the page and its arrows,
 -- the lock): { x0, y0, x1, y1 } in screen pixels. The rest of its box is the game's (M.passes).
-M.hits, M.passed = {}, {};
+M.hits, M.passed = {}, {};   -- hits[bar]: { s, n, [1..n] = { x0, y0, x1, y1 } } (its boxes kept: past n, last frame's)
 
 ---Notes a part of a bar that takes clicks (windows/petstrip.lua: the pet buttons).
 function M.hit(bar, x0, y0, x1, y1)
     local t = M.hits[bar];
-    if t then t[#t + 1] = { x0, y0, x1, y1 }; end
+    if t then addHit(t, x0, y0, x1, y1); end
 end
 
 ---True when the mouse is over none of what the bar drew (half a gap around each): its window lets the click through
@@ -559,7 +634,8 @@ function M.passes(bar)
     local pass = true;
     if x and y then
         local m = GAP / 2 * (t.s or 1);
-        for _, r in ipairs(t) do
+        for i = 1, t.n or #t do
+            local r = t[i];
             if x >= r[1] - m and x < r[3] + m and y >= r[2] - m and y < r[4] + m then pass = false; break; end
         end
     end

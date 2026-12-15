@@ -90,6 +90,39 @@ function M.set(far)
     end
 end
 
+---Puts the patch back as it should be if something changed it under XIHQ: the limit (a server logout and relogin
+---left the game easing the camera in to the head, ~2.4% of the distance a frame, until XIHQ was reloaded;
+---a limit read as 0 does exactly that) or a reader no longer at the slot while it holds the stock address.
+---Returns what it mended (for the log), nil when all was as it should be.
+function M.check()
+    if not M.installed or not M.slot then return nil; end
+    local mem = ashita.memory;
+    local fixed;
+    local v = mem.read_float(M.slot);
+    if not v or v ~= v or math.abs(v - (M.value or 0)) > 1e-3 then
+        mem.write_float(M.slot, M.value);
+        fixed = ('the limit read %s, not %.1f'):format(v and ('%.2f'):format(v) or '?', M.value or 0);
+    end
+    for _, site in ipairs(M.sites) do
+        if site.state == 'patched' then
+            local now = mem.read_uint32(site.at);
+            if now ~= M.slot and now == site.orig then
+                mem.write_uint32(site.at, M.slot);
+                fixed = (fixed and (fixed .. '; ') or '') .. site.name .. ' was stock again';
+            end
+        end
+    end
+    if fixed then debug.log('camera reach: %s: mended', fixed); end
+    return fixed;
+end
+
+---/xihq camreach (tests): the limit written under XIHQ, as the relogin left it; check() should mend it.
+function M.poke(v)
+    if not M.installed or not M.slot or not tonumber(v) then return false; end
+    ashita.memory.write_float(M.slot, tonumber(v));
+    return true;
+end
+
 function M.status()
     if not M.installed then return { 'camera reach: not installed' .. (M.why and (' (' .. M.why .. ')') or '') }; end
     local out = {};
@@ -99,8 +132,17 @@ function M.status()
     return out;
 end
 
-function M.remove()
+---Puts the sites back. offThread (an unload on Ashita's thread, while the game draws): the code is left pointing at
+---XIHQ's slot and the slot set to the game's own 6.0 instead (one aligned write; operands rewritten there could be
+---run half-written, review H1). The next load reads that slot as stock and takes the sites over.
+function M.remove(offThread)
     if not M.installed then return; end
+    if offThread and M.slot then
+        ashita.memory.write_float(M.slot, STOCK);
+        M.value = nil;
+        M.sites, M.installed = {}, false;
+        return;
+    end
     for _, site in ipairs(M.sites) do
         if site.state == 'patched' and ashita.memory.read_uint32(site.at) == M.slot then
             ashita.memory.write_uint32(site.at, site.orig);

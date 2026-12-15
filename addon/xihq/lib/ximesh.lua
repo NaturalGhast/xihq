@@ -18,6 +18,8 @@
 * mesh:blocked(ax, ay, az, bx, by, bz, over) -> true when a solid triangle crosses the segment a-b, short of b
 * (a hit within M.NEAR of b is b's own surroundings). over: a height (y); a hit near b above it counts all the
 * same (a slab just over a head hides it). skip(x, y, z): true for a hit (where it is) that doesn't count.
+* mesh:first(ax, ay, az, bx, by, bz) -> how far along a-b (0..1) the nearest solid triangle is, short of b as
+* blocked counts it; nil when none is (one walk: the ground under a point in one look, not a search).
 --]]
 
 local okFfi, ffi = pcall(require, 'ffi');
@@ -169,7 +171,8 @@ function Mesh:cells(ax, az, bx, bz)
     return out;
 end
 
-function Mesh:blocked(ax, ay, az, bx, by, bz, over, skip)
+-- blocked and first: one walk. nearest: go on past a hit for the nearest one (its t), the segment cut short to it.
+local function walk(self, ax, ay, az, bx, by, bz, over, skip, nearest)
     if not (finite(ax) and finite(ay) and finite(az) and finite(bx) and finite(by) and finite(bz)) then return false; end
     if over ~= nil and not finite(over) then over = nil; end
     local p, n = self.p, self.n;
@@ -178,6 +181,7 @@ function Mesh:blocked(ax, ay, az, bx, by, bz, over, skip)
     if len <= M.NEAR or len > M.MAX_LEN then return false; end
     local near = 1 - M.NEAR / len;   -- past it, a hit is b's own surroundings (unless over says otherwise)
     local tmax = over and 1 or near;
+    local best = false;
     local done = {};
     for _, k in ipairs(self:cells(ax, az, bx, bz)) do
         local co = u32(p, 20 + k * 4);
@@ -209,7 +213,8 @@ function Mesh:blocked(ax, ay, az, bx, by, bz, over, skip)
                                         v[i0], v[i0 + 1], v[i0 + 2], v[i1], v[i1 + 1], v[i1 + 2], v[i2], v[i2 + 1], v[i2 + 2]);
                                     if t and (t < near or ay + dyw * t < over)
                                         and not (skip and skip(ax + dxw * t, ay + dyw * t, az + dzw * t)) then
-                                        return true;
+                                        if not nearest then return true; end
+                                        best, tmax = t, t;   -- (only nearer ones from here)
                                     end
                                 end
                             end
@@ -219,7 +224,15 @@ function Mesh:blocked(ax, ay, az, bx, by, bz, over, skip)
             end
         end
     end
-    return false;
+    return best;
+end
+
+function Mesh:blocked(ax, ay, az, bx, by, bz, over, skip)
+    return walk(self, ax, ay, az, bx, by, bz, over, skip, false);
+end
+
+function Mesh:first(ax, ay, az, bx, by, bz)
+    return walk(self, ax, ay, az, bx, by, bz, nil, nil, true) or nil;
 end
 
 ---A mesh from the file's bytes (zlib); step: as inflate.zlib's.

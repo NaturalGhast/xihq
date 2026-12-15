@@ -48,6 +48,20 @@ M.send = function (it, to, n) return require('modules.ui.moogle').move(it, to, n
 
 M.last = -1e9;
 
+---The item now in it's slot, when it is still the same item (its id): that entry as the bag has it now, else nil
+---and why. Every action re-reads the slot this way: a snapshot from when a menu or dialog opened may be stale
+---(the item used up, sorted or stacked away, and the slot refilled by another).
+function M.live(it)
+    if not it or it.bag == nil or it.index == nil or it.id == nil then return nil, 'No item.'; end
+    for _, x in ipairs(M.game().bagItems(it.bag) or {}) do
+        if x.index == it.index then
+            if x.id == it.id then return x; end
+            break;
+        end
+    end
+    return nil, 'It moved.';
+end
+
 ---Whether a Mog House bag can be reached now.
 local function reach(bag)
     if not M.MOG[bag] then return true; end
@@ -63,6 +77,9 @@ function M.can(it, to)
     if M.zoning() then return false, 'Not now.', 'not now'; end
     if M.trading() then return false, 'Not while trading.', 'trading'; end
     if it.bag == M.TEMP or to == M.TEMP then return false, 'Can\'t be moved.', 'no'; end
+    local now, gone = M.live(it);
+    if not now then return false, gone, 'moved'; end
+    it = now;
     local worn = M.worn();
     if worn and worn[it.bag * 1000 + it.index] then return false, 'Take it off first.', 'worn'; end
     if (it.flags or 0) ~= 0 then return false, 'Can\'t be moved now.', 'locked'; end
@@ -97,6 +114,7 @@ end
 function M.move(it, to, n)
     local ok, why = M.can(it, to);
     if not ok then return false, why; end
+    it = M.live(it);   -- (as the slot holds it now: all of it is what is there now)
     n = math.floor(tonumber(n) or it.count or 1);
     if n < 1 or n > (it.count or 1) then return false, 'Not that many.'; end
     local t = M.now();
@@ -124,6 +142,10 @@ function M.canSplit(it)
     if M.zoning() then return false, 'Not now.'; end
     if M.trading() then return false, 'Not while trading.'; end
     if it.bag == M.TEMP then return false, "Can't be split."; end
+    local now, gone = M.live(it);
+    if not now then return false, gone; end
+    it = now;
+    if (it.count or 1) < 2 then return false, 'Not a stack.'; end
     if (it.flags or 0) ~= 0 then return false, "Can't be split now."; end
     local ok, why = reach(it.bag);
     if not ok then return false, why; end
@@ -136,6 +158,7 @@ end
 function M.split(it, n)
     local ok, why = M.canSplit(it);
     if not ok then return false, why; end
+    it = M.live(it);
     n = math.floor(tonumber(n) or 0);
     if n < 1 or n >= (it.count or 1) then return false, 'Not that many.'; end
     local t = M.now();

@@ -82,7 +82,7 @@ L1's tap fires on letting go, and only when nothing else was pressed or pushed w
 ## HUD focus
 
 **Select** in the world puts the hand on the HUD, starting on the chat (its tab shown). **Select** again steps to
-the next HUD element: the chat, the minimap, the Duty List, then the rest (the Treasure Pool, the party list,
+the next HUD element: the chat, the minimap, the Duty Tracker, then the rest (the Treasure Pool, the party list,
 the Main Menu bar, the target, the hotbars) top to bottom, and round again. The cross hotbar isn't one: its
 triggers drive it. In the chat, each tab, the channel, and the add tab, settings and hide buttons are stops.
 The D-pad moves the hand to the nearest stop that way. **A** clicks it, as the mouse would (a party member:

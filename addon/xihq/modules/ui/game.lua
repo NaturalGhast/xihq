@@ -354,11 +354,10 @@ function M.targetIndex()
     return require('lib.gametarget').target(mm():GetTarget());
 end
 
-function M.entity(idx)
-    if not idx or idx == 0 then return nil; end
+local function readEntity(idx)
     local ent = mm():GetEntity();
     local name = ent:GetName(idx);
-    if not name or name == '' then return nil; end
+    if not name or name == '' then return false; end
     local spawn = ent:GetSpawnFlags(idx) or 0;
     local d = ent:GetDistance(idx) or 0;
     return {
@@ -368,6 +367,12 @@ function M.entity(idx)
         isMob = bit.band(spawn, 0x10) ~= 0, isPC = bit.band(spawn, 0x01) ~= 0,
         targets = (ent.GetTargetedIndex and ent:GetTargetedIndex(idx)) or 0,
     };
+end
+
+---An entity's facts (read-only: kept for the frame while XIHQ draws, the HUD asks for its target's several times).
+function M.entity(idx)
+    if not idx or idx == 0 then return nil; end
+    return M.frameKept(idx, readEntity, idx) or nil;
 end
 
 -- ---------------------------------------------------------------- items
@@ -677,13 +682,19 @@ end
 function M.itemAction(id, fresh)
     local r = M.itemRes(id);
     if M.slotFor(r) then
-        if M.charged(r) and M.wearing(id) then return 'use'; end
+        if M.charged(r) and M.wearing(id) then
+            if M.itemTimers().empty(id) then return nil, 'No charges left.'; end
+            return 'use';
+        end
         if M.itemCount(id, fresh) == 0 then return nil, 'Not in your inventory or wardrobes.'; end
         return 'equip';
     end
     if M.itemCount(id, fresh) == 0 then return nil, 'None left.'; end
     return 'use';
 end
+
+---The timers of gear you use (modules/ui/itemrecast).
+function M.itemTimers() return require('modules.ui.itemrecast'); end
 
 ---Why an item on a hotbar can't be used now (nil: it can).
 function M.itemBlocked(id)
@@ -965,6 +976,11 @@ function M.macroNow(id)
                     local class = verb and M.VERBS[verb:lower()];
                     local name = class and (rest:match('^"([^"]+)"') or rest:match('^(.-)%s+<') or rest);
                     a = name and M.actionByName(class, name);
+                    if not a and verb and verb:lower() == 'item' then   -- gear with a timer (/item "Warp Ring" <me>)
+                        local nm = rest:match('^"([^"]+)"') or rest:match('^(.-)%s+<') or rest;
+                        local okI, iid = pcall(function () return M.itemTimers().idByName(nm); end);
+                        if okI and iid then a = { kind = 'item', id = iid, name = nm }; end
+                    end
                     if not a and verb and verb:lower() == 'pet' and name then
                         local okP, e = pcall(function () return require('modules.ui.pethotbar').abilities().byName[name]; end);
                         if okP and e then a = { kind = 'pet', id = e.id, name = e.name, timer = e.timer }; end
@@ -987,10 +1003,10 @@ end
 ---Whether a macro's Range rule rules out your target now (none: not out of range): distance, range.
 function M.macroOutOfRange(id)
     local m = M.macro(id);
-    local r = m and M.macroRules(m);
-    if not r or r.range <= 0 then return nil; end
+    local range = m and amount(m, 'range') or 0;   -- (each macro slot, each frame: no table of its rules)
+    if range <= 0 then return nil; end
     local d = M.targetDistance();
-    if d and d > r.range then return d, r.range; end
+    if d and d > range then return d, range; end
     return nil;
 end
 
@@ -998,12 +1014,25 @@ end
 function M.macroRecast(id)
     local m = M.macro(id);
     if not m then return 0; end
-    local r = M.macroRules(m);
+    local cooldown = amount(m, 'cooldown');   -- (each macro slot, each frame: no table of its rules)
     local left = 0;
     local ran = M.macroRan[id];
-    if r.cooldown > 0 and ran then left = math.max(0, r.cooldown - (M.now() - ran)); end
-    if r.follow then
+    if cooldown > 0 and ran then left = math.max(0, cooldown - (M.now() - ran)); end
+    if type(m) == 'table' and rawget(m, 'follow') == true then
         for _, a in ipairs(M.macroNow(id).actions) do
+            local ok, t = pcall(M.recast, a);
+            if ok and t > left then left = t; end
+        end
+    end
+    return left;
+end
+
+---Seconds until the gear with a timer a macro uses (/item "Warp Ring" <me>) can be used: shown on its slot,
+---whether it waits on its actions' recasts or not.
+function M.macroItemWait(id)
+    local left = 0;
+    for _, a in ipairs(M.macroNow(id).actions) do
+        if a.kind == 'item' then
             local ok, t = pcall(M.recast, a);
             if ok and t > left then left = t; end
         end
@@ -1120,20 +1149,37 @@ M.MAX_RECAST = 3 * 3600;
 
 local function real(t) return (t > 0 and t <= M.MAX_RECAST) and t or 0; end
 
+-- (recast) the ability timers, read once a frame while XIHQ draws: timer id -> its seconds left, the first slot
+-- with that id and time left (each ability slot on a bar asked all 32 before)
+local abilityLeft = {};
+local function readAbilityTimers()
+    for k in pairs(abilityLeft) do abilityLeft[k] = nil; end
+    local r = mm():GetRecast();
+    if not r then return abilityLeft; end
+    for slot = 0, 31 do
+        local id = r:GetAbilityTimerId(slot);
+        if id ~= nil and abilityLeft[id] == nil then
+            local t = real((r:GetAbilityTimer(slot) or 0) / 60);
+            if t > 0 then abilityLeft[id] = t; end
+        end
+    end
+    return abilityLeft;
+end
+local function itemLeft(id) return M.itemTimers().left(id); end
+
 ---Seconds until an action can be used again (0: ready).
 function M.recast(a)
     if a and a.kind == 'macro' then return M.macroRecast(a.id); end
+    if a and a.kind == 'item' then   -- gear with a timer (Warp Ring...): its reuse, and its wait once put on
+        local ok, t = pcall(itemLeft, a.id);
+        return (ok and t) or 0;
+    end
     local r = mm():GetRecast();
     if not r or not a then return 0; end
     if a.kind == 'ma' then
         return real((r:GetSpellTimer(a.id) or 0) / 60);
     elseif (a.kind == 'ja' or a.kind == 'pet') and a.timer then
-        for slot = 0, 31 do
-            if r:GetAbilityTimerId(slot) == a.timer then
-                local t = real((r:GetAbilityTimer(slot) or 0) / 60);
-                if t > 0 then return t; end
-            end
-        end
+        return M.frameKept('abilityTimers', readAbilityTimers)[a.timer] or 0;
     end
     return 0;
 end

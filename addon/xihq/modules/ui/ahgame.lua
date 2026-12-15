@@ -124,6 +124,7 @@ end
 -- Seams (tests): the game's memory and code.
 M.now = function () return os.clock(); end
 M.find = function (sig) return ashita.memory.find('FFXiMain.dll', 0, sig, 0, 0); end
+M.patchesAllowed = function () return require('lib.safemode').patchesAllowed(); end
 M.mem = {
     r8  = function (a) return ashita.memory.read_uint8(a); end,
     r16 = function (a) return ashita.memory.read_uint16(a); end,
@@ -443,6 +444,9 @@ end
 ---ahgo's way: the menu's distance check made a jmp (M.STAY), then the counter's open answer handed to the game.
 ---plain: the game's own menu, shown as it is (not XIHQ's: XIHQ's item data unreadable). True, or false, 'counter'.
 function M.stayOpen(plain)
+    -- safe mode (/xihq patches off): the game's code left as it is, so only at a counter (review M5)
+    local okP, allowed = pcall(M.patchesAllowed);
+    if not okP or allowed ~= true then debug.log('ahgame: patches off: not away from a counter'); return false, 'counter'; end
     local okF, at = pcall(M.find, M.STAY[1]);
     if not okF or not at or at == 0 then debug.log('ahgame: STAY not found'); return false, 'counter'; end
     local ptr = at + M.STAY[2];

@@ -164,6 +164,7 @@ local function emptyGear(dl, slot, x0, y0, x1, y1, hover)
         art(dl, (x0 + x1) / 2, (y0 + y1) / 2, r, theme.u32({ 1, 1, 1 }, hover and 0.42 or 0.30), math.max(1, 1.6 * theme.s));
     end
 end
+M.emptyGear = emptyGear;   -- (the Check window's empty slots too)
 
 ---Something dropped on a gear slot: wear it there, if it goes there.
 local function dropOn(slot, d)

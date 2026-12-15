@@ -68,22 +68,31 @@ end
 
 ---A matrix's cells copied into a table of plain numbers, or nil when one isn't a real number. (Read once: the
 ---device's matrix may be the game's live one, written again between two reads of it, as just after a load.)
-function M.copy(m)
-    if m == nil then return nil; end
-    local t = {};
-    for _, k in ipairs(CELLS) do
-        local okV, v = pcall(function () return m[k]; end);
-        if not okV or type(v) ~= 'number' or v ~= v or v > 1e15 or v < -1e15 then return nil; end
+local function copyCells(m, t)
+    for i = 1, #CELLS do
+        local k = CELLS[i];
+        local v = m[k];
+        if type(v) ~= 'number' or v ~= v or v > 1e15 or v < -1e15 then return nil; end
         t[k] = v;
     end
     return t;
+end
+function M.copy(m)
+    if m == nil then return nil; end
+    local okV, t = pcall(copyCells, m, {});   -- (one pcall for the whole: a cell that can't be read, none)
+    return okV and t or nil;
 end
 
 -- (tests: the device and the transform ids)
 M.camSys = { device = function () return getDevice(); end, ts = function (name) return ffi.C[name]; end };
 
----The camera's matrices and the screen size, read once per use (nil when not available).
-function M.camera()
+-- The camera read once a frame while XIHQ draws (M.frameBegin and M.frameEnd round d3d_present's work: the
+-- device's matrices don't change in it), every ask getting the same table; outside it, read at each ask.
+local camKeep, camKept = false, nil;
+function M.frameBegin() camKeep, camKept = true, nil; end
+function M.frameEnd() camKeep, camKept = false, nil; end
+
+local function readCamera()
     local dev = M.camSys.device();
     if dev == nil then return nil; end
     local view = M.copy(pick(dev:GetTransform(M.camSys.ts('D3DTS_VIEW'))));
@@ -94,6 +103,15 @@ function M.camera()
     local cw, ch = io.DisplaySize.x, io.DisplaySize.y;
     return { view = view, proj = proj, vx = vp.X, vy = vp.Y, vw = vp.Width, vh = vp.Height,
         kx = (cw > 0 and vp.Width > 0) and cw / vp.Width or 1, ky = (ch > 0 and vp.Height > 0) and ch / vp.Height or 1 };
+end
+
+---The camera's matrices and the screen size (nil when not available): read once a frame while XIHQ draws, else
+---once per ask. Read it, never change it.
+function M.camera()
+    if camKeep and camKept ~= nil then return camKept or nil; end
+    local cam = readCamera();
+    if camKeep then camKept = cam or false; end
+    return cam;
 end
 
 ---Where a point of the world is on the window (client pixels), and how far in front of the camera it is.

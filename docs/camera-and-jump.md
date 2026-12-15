@@ -16,8 +16,10 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 - **Both buttons** run forward. Holding the right button, S walks back, still facing where the camera looks.
 - The **wheel** zooms, up to 30 yalms.
 - **Arrow keys** turn the camera too.
-- **Collision**: the camera comes in front of walls, follows you into doorways, and slides along the
-  ground behind your feet instead of going under it.
+- **Collision**: the camera goes through the game's own wall test each frame, and what that test answers is the
+  camera you see: it stops in front of walls and above the ground exactly where the game's own camera would, once, and
+  never sits inside them. Locked on, the game's camera takes another way, and XI:HQ's earlier collision is used
+  (`/xihq camgame off` uses it always; `/xihq camnative off` for the oldest).
 - **In battle** (with *Keep XIHQ's camera in battle* on) the camera stays XI:HQ's through lock-on. It
   comes round behind you, facing the target, and keeps you in view when the target is far away. A / D
   strafe around the target.

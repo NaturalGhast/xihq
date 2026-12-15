@@ -182,6 +182,7 @@ function M.drawButtons(ctx, h, S)
                 for slot = 1, binds.SLOTS do
                     imgui.SetCursorScreenPos({ ctx.cx + (slot - 1) * (bw + 8 * s), y + 3 * s });
                     local busy = pad.capturing == a.id and (pad.captureSlot or 1) == slot;
+                    if busy then pad.captureShown(); end   -- (a pick not drawn is dropped: pad.captureStale)
                     local text = busy and 'Press a button...' or binds.label(binds.keyFor(a.id, slot), fam);
                     if text == '' then text = '-'; end
                     if W.button(('##ppkey_%s_%d'):format(a.id, slot), text, bw, 28 * s) then pad.startCapture(a.id, slot); end

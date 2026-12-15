@@ -203,19 +203,26 @@ M.sys = {
         return true;
     end,
     ---The height of the ground under (x, y), within M.GROUND_SPAN of height z (the zone mesh's topmost surface
-    ---there); nil when unknown.
+    ---there); nil when unknown. Kept by place (M.floorKept: x, y to M.FLOOR_GRID, z to M.FLOOR_Z, looked for
+    ---at those): the same ground asked for again (a ring round someone hovering, standing, turning) is no look.
     floor = function (x, z, y)
         local mesh = require('lib.ximesh').current();
         if not mesh then return nil; end
-        local near = require('lib.ximesh').NEAR or 0.3;   -- (a hit this close to a segment's end doesn't count)
-        local top, bot = z - M.GROUND_SPAN, z + M.GROUND_SPAN;
-        if not mesh:blocked(x, top, y, x, bot + near, y) then return nil; end
-        local lo, hi = top, bot;
-        for _ = 1, 7 do
-            local mid = (lo + hi) / 2;
-            if mesh:blocked(x, lo, y, x, mid + near, y) then hi = mid; else lo = mid; end
+        local G, Z = M.FLOOR_GRID, M.FLOOR_Z;
+        local ix, iy, iz = math.floor(x / G + 0.5), math.floor(y / G + 0.5), math.floor(z / Z + 0.5);
+        local kept = M.floorKept;
+        if kept.mesh ~= mesh or kept.n >= M.FLOOR_KEEP then
+            kept = { mesh = mesh, n = 0, h = {} };
+            M.floorKept = kept;
         end
-        return (lo + hi) / 2;
+        -- (a number, no string made: x and y within 2^17 steps of 0, z within 2^12)
+        local key = ((ix + 131072) * 262144 + (iy + 131072)) * 8192 + (iz + 4096);
+        local h = kept.h[key];
+        if h == nil then
+            h = M.floorLook(mesh, ix * G, iz * Z, iy * G) or false;
+            kept.h[key], kept.n = h, kept.n + 1;
+        end
+        return h or nil;
     end,
     ---For the probe: the heights the model keeps (where the jump found copies of a character's place), as text.
     models = function (i)
@@ -878,47 +885,84 @@ M.GROUND_EVERY = 1;    -- seconds a ring's ground is kept while its target stand
 -- ring lies at the target's height there (lifted M.RING_LIFT), not tilted up or down to it. (As TargetRing, which
 -- lays its ring at the drawn model's height: the zone mesh can be a step, a ledge or a wall's foot.)
 M.GROUND_TRUST = 0.25;
+M.GROUND_STEP = 8;     -- heights looked for a frame when a ring's ground is looked for again (the old one shown meanwhile)
+M.FLOOR_GRID = 0.0625; -- yalms: grounds kept by place, x and y to this
+M.FLOOR_Z = 0.25;      -- and the height they were looked for from to this
+M.FLOOR_KEEP = 4096;   -- places kept, then all let go
+M.floorKept = { n = 0, h = {} };
+
+---The ground under (x, y) from height z: the zone mesh's topmost surface within M.GROUND_SPAN up or down; nil
+---when none. One walk down the mesh (mesh:first); a mesh without it: halved 7 times (8 walks).
+function M.floorLook(mesh, x, z, y)
+    local near = require('lib.ximesh').NEAR or 0.3;   -- (a hit this close to a segment's end doesn't count)
+    local top, bot = z - M.GROUND_SPAN, z + M.GROUND_SPAN;
+    if mesh.first then
+        local t = mesh:first(x, top, y, x, bot + near, y);
+        return t and top + (bot + near - top) * t or nil;
+    end
+    if not mesh:blocked(x, top, y, x, bot + near, y) then return nil; end
+    local lo, hi = top, bot;
+    for _ = 1, 7 do
+        local mid = (lo + hi) / 2;
+        if mesh:blocked(x, lo, y, x, mid + near, y) then hi = mid; else lo = mid; end
+    end
+    return (lo + hi) / 2;
+end
 M.RING_LIFT = 0.05;    -- yalms the ring lies over the ground
 M.grounds = {};
+M.groundsNext = {};    -- a ring's ground being looked for again, M.GROUND_STEP heights a frame
 
 ---The ground round (x, y) at radius r: a function from an angle to a height, from M.GROUND_N heights
 ---(looked for again when the target moves, the ring changes size or M.GROUND_EVERY seconds pass). nil
----when the ground isn't known (the ring stays flat at z).
+---when the ground isn't known (the ring stays flat at z). A ring's first ground is looked for at once; looked
+---for again, M.GROUND_STEP heights a frame, the one before shown until it's done (no frame does all of it).
 function M.ground(key, x, y, z, r, t)
     local g = M.grounds[key];
     if not g or math.abs(g.x - x) + math.abs(g.y - y) > 0.15 or math.abs(g.z - z) > 0.15 or g.r ~= r
         or t - g.at >= M.GROUND_EVERY or t < g.at then
-        g = { x = x, y = y, z = z, r = r, at = t, h = {} };
-        local n, raw, found = M.GROUND_N, {}, 0;
+        local p = M.groundsNext[key];
+        if not p then
+            p = { x = x, y = y, z = z, r = r, at = t, h = {}, raw = {}, i = 0, found = 0 };
+            M.groundsNext[key] = p;
+        end
+        local n, raw = M.GROUND_N, p.raw;
+        local x, y, z, r = p.x, p.y, p.z, p.r;   -- (where it was when the look began)
         -- a height at the search's edge (nothing found nearer) or steeper than ground goes: none
         local far = math.min(M.GROUND_SPAN - 0.1, math.max(0.4, r * M.GROUND_SLOPE));
-        for i = 0, n - 1 do
+        local last = g and math.min(n, p.i + M.GROUND_STEP) or n;
+        for i = p.i, last - 1 do
             local a = i / n * 2 * math.pi;
             local ok, h = pcall(M.sys.floor, x + math.cos(a) * r, z, y + math.sin(a) * r);
             h = ok and tonumber(h) or nil;
             if h and math.abs(h - z) > far then h = nil; end
             if h and math.abs(h - z) > M.GROUND_TRUST then h = z; end
             raw[i] = h;
-            if h then found = found + 1; end
+            if h then p.found = p.found + 1; end
         end
-        g.none = found == 0;
-        -- one height off from both neighbours, which agree: theirs
-        for i = 0, n - 1 do
-            local h, p, q = raw[i], raw[(i - 1) % n], raw[(i + 1) % n];
-            g.h[i] = (h and p and q and math.abs(p - q) < 0.3 and math.abs(h - (p + q) / 2) > 0.4) and (p + q) / 2 or h;
-        end
-        -- a gap: between the nearest heights found on either side
-        for i = 0, n - 1 do
-            if not raw[i] and not g.none then
-                local b, f = 1, 1;
-                while not raw[(i - b) % n] and b < n do b = b + 1; end
-                while not raw[(i + f) % n] and f < n do f = f + 1; end
-                local hb, hf = raw[(i - b) % n], raw[(i + f) % n];
-                if hb and hf then g.h[i] = hb + (hf - hb) * b / (b + f); end
+        p.i = last;
+        if last >= n then
+            M.groundsNext[key] = nil;
+            g = p;
+            g.none = p.found == 0;
+            -- one height off from both neighbours, which agree: theirs
+            for i = 0, n - 1 do
+                local h, u, v = raw[i], raw[(i - 1) % n], raw[(i + 1) % n];
+                g.h[i] = (h and u and v and math.abs(u - v) < 0.3 and math.abs(h - (u + v) / 2) > 0.4) and (u + v) / 2 or h;
             end
-            g.h[i] = g.h[i] or z;
+            -- a gap: between the nearest heights found on either side
+            for i = 0, n - 1 do
+                if not raw[i] and not g.none then
+                    local b, f = 1, 1;
+                    while not raw[(i - b) % n] and b < n do b = b + 1; end
+                    while not raw[(i + f) % n] and f < n do f = f + 1; end
+                    local hb, hf = raw[(i - b) % n], raw[(i + f) % n];
+                    if hb and hf then g.h[i] = hb + (hf - hb) * b / (b + f); end
+                end
+                g.h[i] = g.h[i] or z;
+            end
+            g.raw = nil;
+            M.grounds[key] = g;
         end
-        M.grounds[key] = g;
     end
     local lift = M.RING_LIFT;
     if g.none then return function () return z - lift; end; end

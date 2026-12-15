@@ -10,7 +10,7 @@
   <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the Main Menu" width="100%">
 </p>
 
-**Status: beta test (0.9.5.6).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
+**Status: beta test (0.9.5.7).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
 you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues)
 (**Bug report** template), with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
@@ -68,9 +68,9 @@ Co., Ltd. XI:HQ is not affiliated with or endorsed by Square Enix.
   <sub>The Journal: pick a quest or mission for its details.</sub>
 </p>
 
-- **Duty List** on the HUD, under the minimap: your current mission and the quests under way in one area,
+- **Duty Tracker** on the HUD, under the minimap: your current mission and the quests under way in one area,
   each with what to do next from the game's own log. Arrows switch the storyline and the area; click an
-  entry to open it in the Journal, or the globe for its wiki page in your browser. [More](docs/windows.md#the-duty-list)
+  entry to open it in the Journal, or the globe for its wiki page in your browser. [More](docs/windows.md#the-duty-tracker)
 - **Loot**: a **Treasure Pool** opens when something drops, with each item's time left, the best lot and
   who holds it, Lot, Pass, **Lot All** and **Pass All**. A Treasure Casket gets a number box with every
   combination as a button, the ones its hints rule out in red. [More](docs/windows.md#treasure-pool)
@@ -190,7 +190,7 @@ Co., Ltd. XI:HQ is not affiliated with or endorsed by Square Enix.
 
 ### From a release (Windows; Linux and Steam Deck untried)
 
-1. Download the latest release, `xihq-0.9.5.6.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+1. Download the latest release, `xihq-0.9.5.7.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
    `Ashita\addons\xihq`. On Linux, that's inside your Wine or Proton prefix.
 3. In game: `/addon load xihq`. Load it after other add-ons that change or filter chat.
@@ -337,7 +337,7 @@ setting, and **Reset this page**.
 | Controller | Controller (the cross hotbar, input mode, the stick), Gamepad Buttons |
 | Chat | Chat Window, Text, Colours, Tabs, NPC Dialogue |
 | Party & Targeting | Targeting (and target markers), Party List, Names |
-| Quests & Duty List | Duty List |
+| Quests & Duty Tracker | Duty Tracker |
 | Wiki & Help | Wiki, XIHQ Help Guide |
 | Updates, Advanced | Updates; the game-code patches and the debug log |
 
@@ -352,7 +352,7 @@ The game's own settings are in **Native XI Configuration** (Esc, then Native XI 
 | Guide | Covers |
 | --- | --- |
 | [FAQ](docs/faq.md) | Other servers, the XIV look, classic mode, a freeze on load, other UI add-ons, keys, jump, Linux, updating, reporting bugs |
-| [Windows, menus and the HUD](docs/windows.md) | Every window, the Main Menu, the System menu, the HUD, the Journal, the Duty List, the Treasure Pool, the Mog House Moogle, targeting and markers, zone changes |
+| [Windows, menus and the HUD](docs/windows.md) | Every window, the Main Menu, the System menu, the HUD, the Journal, the Duty Tracker, the Treasure Pool, the Mog House Moogle, targeting and markers, zone changes |
 | [Mouselook camera and jump](docs/camera-and-jump.md) | The camera, its settings, the jump |
 | [Key binds](docs/keybinds.md) | Default keys, changing them, Ctrl / Alt / Shift binds |
 | [Controller](docs/controller.md) | Gamepad play, its buttons, the cross hotbar, the Main Menu, windows on the pad |

@@ -137,6 +137,10 @@ local function layout(text, px, faceName)
 end
 
 local sheetPath = {};   -- sheet number -> its file (made once, not for each glyph drawn)
+-- The sheets' Direct3D format: gfx.A8L8, grey and alpha in 2 bytes a pixel, half the memory (a sheet is white, its
+-- alpha the glyphs: the same pixels drawn; 16 MB less for 5 sheets on XI Forever); nil, 32-bit as every picture.
+-- A sheet that can't be made in 2 bytes (a card or Wine without the format) is made in 32-bit. /xihq debug glyphs.
+M.sheetFormat = gfx.A8L8;
 local function sheet(t)
     local path = sheetPath[t];
     if not path or sheetPath.root ~= root then
@@ -144,7 +148,11 @@ local function sheet(t)
         path = (root or '') .. 'fonts\\font' .. (math.floor(t / 4) + 1) .. '_' .. (t % 4) .. '.png';
         sheetPath[t] = path;
     end
-    local tex = gfx.file(path);
+    local fmt = M.sheetFormat;
+    local tex = gfx.file(path, fmt);
+    if not tex and fmt and gfx.files[path .. '|' .. tostring(fmt)] == false then
+        tex = gfx.file(path, nil);   -- (tried in 2 bytes and failed, not waiting: 32-bit, as before)
+    end
     if not tex and not failed[path] then
         failed[path] = true;   -- (gfx.file tries a file once: out of video memory, it stays failed this load)
         debug.log('xivfont: glyph sheet %s failed to load: its text is measured and drawn in the ImGui font', path);
@@ -225,6 +233,24 @@ local function sheetFor(t, at)
     return tex;
 end
 
+---The glyph sheets in another format (nil: 32-bit; gfx.A8L8): the loaded ones let go (made again as drawn),
+---and the pages of text made from them.
+function M.setSheetFormat(format)
+    M.sheetFormat = format;
+    if root then gfx.forget(root .. 'fonts\\'); end
+    texOf, texAt, failed = {}, {}, {};
+    if M.dropPages then M.dropPages(); end
+end
+
+---KB the glyph sheets loaded now take (/xihq debug glyphs).
+function M.sheetsKb()
+    local kb, n, prefix = 0, 0, (root or '') .. 'fonts\\';
+    for key, t in pairs(gfx.files) do
+        if t and key:sub(1, #prefix) == prefix then kb, n = kb + (t.kb or 0), n + 1; end
+    end
+    return kb, n;
+end
+
 ---Draws text with its top-left at x, y. Returns false when it can't (draw it another way).
 function M.draw(dl, x, y, text, col, px, faceName)
     if not M.ready then return false; end
@@ -295,15 +321,17 @@ M.sys = {
         return ffi.cast('uint8_t*', lock.pBits), lock.Pitch;
     end,
     unlockPage = function (page) page.image:UnlockRect(0); end,
-    ---A glyph sheet's pixels to read (from gfx.file's texture): bits, pitch, width, height, or nil.
+    ---A glyph sheet's pixels to read (from gfx.file's texture): bits, pitch, width, height, bytes a pixel and
+    ---where in it the alpha is (32-bit: B, G, R, A; A8L8: L, A), or nil.
     lockSheet = function (tex)
         local image = tex and tex.image;
         if not image then return nil; end
         local res, desc = image:GetLevelDesc(0);
-        if res ~= 0 or not desc or desc.Format ~= 21 then return nil; end
+        if res ~= 0 or not desc or (desc.Format ~= 21 and desc.Format ~= 51) then return nil; end
         local hr, lock = image:LockRect(0, nil, 0x10);   -- (read only)
         if hr ~= 0 or lock == nil then return nil; end
-        return ffi.cast('const uint8_t*', lock.pBits), lock.Pitch, desc.Width, desc.Height;
+        local two = desc.Format == 51;
+        return ffi.cast('const uint8_t*', lock.pBits), lock.Pitch, desc.Width, desc.Height, two and 2 or 4, two and 1 or 3;
     end,
     unlockSheet = function (tex) tex.image:UnlockRect(0); end,
     retire = function (page)   -- (gfx holds it a few seconds: a draw list may still point at it)
@@ -400,7 +428,7 @@ local function layer(q, l, sheets, fx, topRel, ox, oy, W, H, alphaK, white)
     for gi = 1, #q do
         local g = q[gi];
         local sh = sheets[g[1]];
-        local bits, pitch, tw, th = sh[1], sh[2], sh[3], sh[4];
+        local bits, pitch, tw, th, bpp, ao = sh[1], sh[2], sh[3], sh[4], sh[5] or 4, sh[6] or 3;
         local X0 = floorf(fx + g[2] + 0.5) + ox;
         local Y0 = floorf(topRel + g[3] + 0.5) + oy;
         local gw, gh = g[4], g[5];
@@ -416,7 +444,7 @@ local function layer(q, l, sheets, fx, topRel, ox, oy, W, H, alphaK, white)
                 local y1 = y0 + 1;
                 if y0 < 0 then y0 = 0; elseif y0 > th - 1 then y0 = th - 1; end
                 if y1 < 0 then y1 = 0; elseif y1 > th - 1 then y1 = th - 1; end
-                local r0, r1 = bits + y0 * pitch, bits + y1 * pitch;   -- (B, G, R, A)
+                local r0, r1 = bits + y0 * pitch, bits + y1 * pitch;   -- (B, G, R, A; or L, A)
                 for i = 0, math.ceil(gw) - 1 do
                     local cx = i + 0.5;
                     local px = X0 + i;
@@ -427,9 +455,9 @@ local function layer(q, l, sheets, fx, topRel, ox, oy, W, H, alphaK, white)
                         local x1 = x0 + 1;
                         if x0 < 0 then x0 = 0; elseif x0 > tw - 1 then x0 = tw - 1; end
                         if x1 < 0 then x1 = 0; elseif x1 > tw - 1 then x1 = tw - 1; end
-                        local i0, i1 = x0 * 4, x1 * 4;
-                        local a = (r0[i0 + 3] * (1 - tx) + r0[i1 + 3] * tx) * (1 - ty)
-                            + (r1[i0 + 3] * (1 - tx) + r1[i1 + 3] * tx) * ty;
+                        local i0, i1 = x0 * bpp, x1 * bpp;
+                        local a = (r0[i0 + ao] * (1 - tx) + r0[i1 + ao] * tx) * (1 - ty)
+                            + (r1[i0 + ao] * (1 - tx) + r1[i1 + ao] * tx) * ty;
                         a = a / 255 * alphaK;
                         if a > 0 then
                             local at = py * W + px;
@@ -475,10 +503,10 @@ local function make(l, fx, fy, o, ratio, now)
         local t = q[gi][1];
         if not sheets[t] then
             local tex = sheet(t);
-            local bits, pitch, tw, th;
-            if tex then bits, pitch, tw, th = M.sys.lockSheet(tex); end
+            local bits, pitch, tw, th, bpp, ao;
+            if tex then bits, pitch, tw, th, bpp, ao = M.sys.lockSheet(tex); end
             if not bits then ok = false; break; end
-            sheets[t] = { bits, pitch, tw, th };
+            sheets[t] = { bits, pitch, tw, th, bpp, ao };
             locked[#locked + 1] = tex;
         end
     end

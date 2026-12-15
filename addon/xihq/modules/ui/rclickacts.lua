@@ -71,6 +71,15 @@ M.sys = {
                 end
             end
         end
+        -- gear with charges you wear (Warp Ring...): used with /item while worn
+        pcall(function ()
+            for slot = 0, 15 do
+                local e = game.equipped(slot);
+                if e and game.charged(e.res) then
+                    out[#out + 1] = { id = e.id, name = e.name, count = 1, targets = e.res.Targets or 0, timer = true };
+                end
+            end
+        end);
         return out;
     end,
 };
@@ -221,7 +230,8 @@ function M.items(mask)
             if e then
                 e.count = e.count + (it.count or 1);
             else
-                e = { kind = 'item', id = it.id, name = it.name, count = it.count or 1, targets = it.targets };
+                e = { kind = 'item', id = it.id, name = it.name, count = it.count or 1, targets = it.targets,
+                    timer = it.timer };
                 at[it.id] = e;
                 out[#out + 1] = e;
             end
@@ -244,6 +254,10 @@ end
 
 ---A row's right-hand note: a spell's MP, an ability's TP, an item's count.
 function M.note(a)
+    if a.kind == 'item' and a.timer then   -- worn gear with a timer: when it can be used
+        local ok, n = pcall(function () return require('modules.ui.itemrecast').note(a.id); end);
+        return ok and n or nil;
+    end
     if a.kind == 'item' then return (a.count or 1) > 1 and ('x' .. a.count) or nil; end
     if (a.mp or 0) > 0 then return a.mp .. ' MP'; end
     if (a.tp or 0) > 0 then return a.tp .. ' TP'; end

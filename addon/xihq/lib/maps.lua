@@ -53,6 +53,12 @@ M.read8 = function (a) return ashita.memory.read_uint8(a); end
 M.read16 = function (a) return ashita.memory.read_uint16(a); end
 M.read32 = function (a) return ashita.memory.read_uint32(a); end
 M.readFile = function (path)
+    if M.lastBlob then M.free(M.lastBlob); end   -- (one left by a make that failed with an error: never more than one)
+    local d = M.readBlob(path);
+    M.lastBlob = d;
+    return d or M.readString(path);
+end
+M.readString = function (path)
     local f = io.open(path, 'rb');
     if not f then return nil; end
     local d = f:read('*a');
@@ -76,6 +82,57 @@ M.fileSize = function (path)
     return n;
 end
 local mw = require('lib.memwatch');
+
+-- A map's file read into C's heap, not Lua's: read as a Lua string (Remapster's are several MB) it sat in Lua's
+-- heap until the collector came round to it, about 12 MB a map on retail. A blob reads as the string did
+-- (d:byte(i), d:sub(i, j), M.len(d), M.bytes(d)), past its end as nil, and is freed once the picture is made
+-- or given up (M.free). Strings (the tests' files; no kernel32) work as before.
+pcall(ffi.cdef, [[
+    void* __stdcall xihq_mp_CreateFileA(const char* name, uint32_t access, uint32_t share, void* sa, uint32_t how,
+        uint32_t flags, void* tmpl) __asm__("CreateFileA");
+    int __stdcall xihq_mp_ReadFile(void* h, void* buf, uint32_t n, uint32_t* read, void* ov) __asm__("ReadFile");
+    int __stdcall xihq_mp_CloseHandle(void* h) __asm__("CloseHandle");
+]]);
+local Blob = {};
+Blob.__index = Blob;
+function Blob:byte(i)
+    if not self.p or i < 1 or i > self.n then return nil; end
+    return self.p[i - 1];
+end
+function Blob:sub(i, j)
+    if not self.p then return ''; end
+    i, j = math.max(1, i), math.min(self.n, j);
+    if j < i then return ''; end
+    return ffi.string(self.p + i - 1, j - i + 1);
+end
+function M.len(d) return type(d) == 'string' and #d or d.n; end
+function M.bytes(d) return type(d) == 'string' and ffi.cast('const uint8_t*', d) or d.p; end
+M.blobs = 0;   -- (tests: blobs held now)
+---Frees a blob (a string: nothing).
+function M.free(d)
+    if type(d) ~= 'table' or not d.raw then return; end
+    pcall(function () ffi.C.xihq_mp_HeapFree(ffi.C.xihq_mp_GetProcessHeap(), 0, d.raw); end);
+    d.raw, d.p, d.n = nil, nil, 0;
+    M.blobs = M.blobs - 1;
+    if M.lastBlob == d then M.lastBlob = nil; end
+end
+---A file's bytes in C's heap (a blob), or nil (none, or no kernel32: read it as a string).
+M.readBlob = function (path)
+    local size = M.fileSize(path);
+    if not okFfi or not size or size <= 0 then return nil; end
+    local okH, h = pcall(ffi.C.xihq_mp_CreateFileA, path, 0x80000000, 3, nil, 3, 0x80, nil);   -- read, shared, existing
+    if not okH or h == nil or ffi.cast('intptr_t', h) == -1 then return nil; end
+    local okA, raw = pcall(function () return ffi.C.xihq_mp_HeapAlloc(ffi.C.xihq_mp_GetProcessHeap(), 0, size); end);
+    local got = ffi.new('uint32_t[1]');
+    local okR = okA and raw ~= nil and ffi.C.xihq_mp_ReadFile(h, raw, size, got, nil) ~= 0 and got[0] == size;
+    ffi.C.xihq_mp_CloseHandle(h);
+    if not okR then
+        if okA and raw ~= nil then ffi.C.xihq_mp_HeapFree(ffi.C.xihq_mp_GetProcessHeap(), 0, raw); end
+        return nil;
+    end
+    M.blobs = M.blobs + 1;
+    return setmetatable({ raw = raw, p = ffi.cast('const uint8_t*', raw), n = size }, Blob);
+end
 
 local function s8(v) return v >= 128 and v - 256 or v; end
 local function s16(v) return v >= 32768 and v - 65536 or v; end
@@ -201,7 +258,8 @@ end
 ---The first image chunk of a DAT file: { flag, w, h, at (1-based start of its data) } or nil.
 function M.imageChunk(d)
     local o = 0;
-    while o + 16 <= #d do
+    local n = M.len(d);
+    while o + 16 <= n do
         local v = u32(d, o + 5);
         local kind = bit.band(v, 0x7F);
         local size = bit.band(bit.rshift(v, 7), 0x7FFFF) * 16;
@@ -361,11 +419,11 @@ function M.toDds(d, maxTex, smooth)
     if not c then return nil, 'no image'; end
     local w, h = c.w, c.h;
     if w <= 0 or h <= 0 or w > 4096 or h > 4096 then return nil, 'odd size'; end
-    local src = ffi.cast('const uint8_t*', d);
+    local src = M.bytes(d);
     if c.flag == 0xA1 then
         local fourcc = d:sub(c.at + 57, c.at + 60):reverse();   -- stored backwards: '3TXD'
         local n = u32(d, c.at + 61);
-        if #d < c.at + 68 + n - 1 then return nil, 'short DXT data'; end
+        if M.len(d) < c.at + 68 + n - 1 then return nil, 'short DXT data'; end
         local f = 1;
         while w / f > maxTex or h / f > maxTex do f = f * 2; end
         if f > 1 and fourcc == 'DXT3' and w % 4 == 0 and h % 4 == 0 and n >= w * h then
@@ -381,7 +439,7 @@ function M.toDds(d, maxTex, smooth)
     if c.flag ~= 0xB1 and c.flag ~= 0x91 then return nil, ('image kind %02X'):format(c.flag); end
     local palAt = c.at + (c.flag == 0xB1 and 61 or 57);
     local pixAt = palAt + 1024;
-    if #d < pixAt - 1 + w * h then return nil, 'short image'; end
+    if M.len(d) < pixAt - 1 + w * h then return nil, 'short image'; end
     local f = 1;
     while w / f > maxTex or h / f > maxTex do f = f * 2; end
     local ow, oh = w / f, h / f;
@@ -600,9 +658,10 @@ local function upgrade(id, t)
     local d = M.readFile(path);
     if not d then return t; end
     local maxTex, smooth = fits(d, true);
-    if not maxTex then return t; end
+    if not maxTex then M.free(d); return t; end
     local what = M.describe(d, maxTex, smooth);
     local n, why = make(d, maxTex, smooth);
+    M.free(d);
     d = nil;
     if not n then
         debug.log('maps: picture %d at its size not made now (%s)', id, tostring(why));
@@ -658,10 +717,11 @@ function M.picture(id)
     local d = path and M.readFile(path);
     if d then
         local maxTex, smooth, below = fits(d);
-        if not maxTex then return wait(id, smooth); end
+        if not maxTex then M.free(d); return wait(id, smooth); end
         local what = M.describe(d, maxTex, smooth);
         local why, bad;
         t, why, bad = make(d, maxTex, smooth);
+        M.free(d);
         d = nil;
         if not t and not bad and type(why) == 'string' and why:sub(1, 7) == 'memory:' then
             return wait(id, why:match('^memory: (%a+)') or why);

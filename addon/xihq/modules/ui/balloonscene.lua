@@ -75,11 +75,13 @@ function M.points(w, cam)
 end
 
 ---Hands this frame's balloons over (once a frame, after M.want for each). Nothing when the depth can't be asked.
+local NONE = {};   -- (a frame with no balloons: nothing made for it)
 function M.flush()
     local list = wanted;
-    wanted = {};
+    if #list > 0 then wanted = {}; else list = NONE; end
     local okS, S = pcall(M.sys.scene);
     if not okS or not S or not S.occlude or not S.usable() then return false; end
+    if #list == 0 then return S.occlude(NONE); end
     local cam = M.sys.camera();
     local probes = {};
     for _, w in ipairs(list) do

@@ -54,6 +54,7 @@ pcall(ffi.cdef, [[
     void xs_occstats(xihq_scene_occstats* out);
     int xs_occbpp(void);
 ]]);
+pcall(ffi.cdef, [[ int xs_devcheck(void); ]]);
 
 pcall(ffi.cdef, [[
     uint32_t GetLastError(void);
@@ -73,6 +74,7 @@ M.sys = {
         return ok and dev or nil;
     end,
     now = function () return os.clock(); end,
+    patchesAllowed = function () return require('lib.safemode').patchesAllowed(); end,
     ---the add-on's own folder (…\addons\xihq\)
     dir = function ()
         local src = debug.getinfo(1, 'S').source or '';
@@ -112,6 +114,9 @@ end
 function M.start()
     if M.state == 'on' or M.state == 'starting' then return true; end
     if M.state == 'failed' then return false, M.reason; end
+    -- safe mode (/xihq patches off): the DLL patches the game's scene draw, so it never starts (review M5)
+    local okP, allowed = pcall(M.sys.patchesAllowed);
+    if not okP or allowed ~= true then return fail('patches off'); end
     if not okDef then return fail('ffi definitions failed'); end
     if not M.lib then
         local path = M.path();
@@ -297,6 +302,20 @@ function M.occLog()
     if not st or st.locks == 0 then return; end
     M.sys.log('Balloon depth: %d locks, %.2f ms avg %.2f max; the longest gap between scene draws %.1f ms after a lock, %.1f ms otherwise (avg %.1f).',
         st.locks, st.lockAvgMs, st.lockMaxMs, st.gapLockMaxMs, st.gapMaxMs, st.gapAvgMs);
+end
+
+---Each frame (d3d_present, whatever draws): the depth's target let go while the device is lost (a lock screen, a
+---fullscreen Alt+Tab), so the game's Reset isn't blocked by it (it is made again after). A DLL from before it: nothing.
+function M.devcheck()
+    if not M.lib then return false; end
+    local f = occFn('xs_devcheck');
+    if not f then return false; end
+    local ok, r = pcall(f);
+    if ok and r == 1 then
+        M.sys.log('Balloon depth: the device was lost; its target let go for the game\'s reset.');
+        return true;
+    end
+    return false;
 end
 
 ---Stops drawing (unload; the overlay chosen). The hook stays, calling nothing.

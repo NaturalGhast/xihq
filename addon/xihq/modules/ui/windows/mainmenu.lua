@@ -69,6 +69,7 @@ M.BUTTONS = {
     } },
     { id = 'duty', label = 'Duty', cat = 2, icon = 5, glyph = 'journal', entries = {
         { label = 'Journal', key = 'win_journal', win = 'journal' },
+        { label = 'Records of Eminence', key = 'win_roe', win = 'roe' },
         { label = 'Trust', act = membersTab(2) },
     } },
     { id = 'logs', label = 'Logs', cat = 3, icon = 21, glyph = 'synth', entries = {
@@ -171,17 +172,22 @@ function M.face(dl, b, cx, cy, r, s)
     return 'drawn';
 end
 
+local BTN_AT, BLACK, WHITE3 = { 0, 0 }, { 0, 0, 0 }, { 1, 1, 1 };
 ---One round button: a shadow, the gold ring, the face. hover: lit; open: its list is up (a glow).
 function M.drawButton(dl, b, x, y, size, hover, open, s)
     local r = size / 2;
     local cx, cy = x + r, y + r;
-    dl:AddCircleFilled({ cx + 1 * s, cy + 1.5 * s }, r, theme.u32({ 0, 0, 0 }, 0.55), 32);
-    if open then dl:AddCircle({ cx, cy }, r + 1.5 * s, theme.u32(theme.C.accent, 0.9), 32, 2 * s); end
-    dl:AddCircleFilled({ cx, cy }, r, theme.u32(GOLD_DARK), 32);
-    dl:AddCircleFilled({ cx, cy }, r * 0.93, theme.u32(hover and GOLD_LIGHT or GOLD), 32);
-    dl:AddCircleFilled({ cx, cy }, r * 0.84, theme.u32(GOLD_DARK), 32);
+    local C = BTN_AT;   -- (one point kept: ImGui copies it each draw)
+    C[1], C[2] = cx + 1 * s, cy + 1.5 * s;
+    dl:AddCircleFilled(C, r, theme.u32(BLACK, 0.55), 32);
+    C[1], C[2] = cx, cy;
+    if open then dl:AddCircle(C, r + 1.5 * s, theme.u32(theme.C.accent, 0.9), 32, 2 * s); end
+    dl:AddCircleFilled(C, r, theme.u32(GOLD_DARK), 32);
+    dl:AddCircleFilled(C, r * 0.93, theme.u32(hover and GOLD_LIGHT or GOLD), 32);
+    dl:AddCircleFilled(C, r * 0.84, theme.u32(GOLD_DARK), 32);
     local how = M.face(dl, b, cx, cy, r * 0.8, s);
-    if hover then dl:AddCircleFilled({ cx, cy }, r * 0.8, theme.u32({ 1, 1, 1 }, 0.16), 32); end
+    C[1], C[2] = cx, cy;
+    if hover then dl:AddCircleFilled(C, r * 0.8, theme.u32(WHITE3, 0.16), 32); end
     return how;
 end
 
@@ -278,7 +284,7 @@ function M.bagSlots(bag)
     local c = occupied[bag];
     if c and now >= c.at and now - c.at < M.REFRESH then return c; end
     local n, max = game.bagSize(bag);
-    c = { at = now, n = n, max = max, slots = {}, filled = n };
+    c = { at = now, bag = bag, n = n, max = max, slots = {}, filled = n };
     local inv = AshitaCore:GetMemoryManager():GetInventory();
     if inv and inv.GetContainerItem then
         c.filled = 0;
@@ -291,20 +297,36 @@ function M.bagSlots(bag)
     return c;
 end
 
-function M.forget() occupied = {}; end
+function M.forget() occupied = {}; grid = nil; end
 
----The bags the grid shows now, in order: { bag, name, n, max, blocks }. Bags not unlocked are left out.
+-- The grid's last list and the bag reads it was made from: the same list again while those are the same.
+local grid, gridFrom, gridN = nil, {}, 0;
+local seen = {};
+
+---The bags the grid shows now, in order: { bag, name, n, max, blocks }. Bags not unlocked are left out. The same
+---list while no bag has been read again (asked a few times a frame): read it, never change it.
 function M.gridBags()
-    local out = {};
+    local n, same = 0, grid ~= nil;
     for _, bag in ipairs(M.CARRIED) do
         if M.showsBag(bag) then
             local c = M.bagSlots(bag);
             if c.max > 0 then
-                out[#out + 1] = { bag = bag, name = game.bagName(bag), n = c.n, max = c.max, slots = c.slots, filled = c.filled,
-                    blocks = math.ceil(c.max / (M.COLS * M.ROWS)) };
+                n = n + 1;
+                seen[n] = c;
+                if gridFrom[n] ~= c then same = false; end
             end
         end
     end
+    if same and n == gridN then return grid; end
+    local out = {};
+    for i = 1, n do
+        local c = seen[i];
+        out[i] = { bag = c.bag, name = game.bagName(c.bag), n = c.n, max = c.max, slots = c.slots, filled = c.filled,
+            blocks = math.ceil(c.max / (M.COLS * M.ROWS)) };
+        gridFrom[i], seen[i] = c, nil;
+    end
+    for i = n + 1, gridN do gridFrom[i] = nil; end
+    grid, gridN = out, n;
     return out;
 end
 
@@ -326,6 +348,7 @@ end
 ---A line for a bag: "Inventory 52/80".
 function M.bagLine(b) return ('%s %d/%d'):format(b.name, b.n, b.max); end
 
+local DOT_AT = { 0, 0 };
 local function drawGrid(win)
     local s, dl = win.s, win.dl;
     local d = M.DOT * s;
@@ -334,10 +357,14 @@ local function drawGrid(win)
     local x = win.x;
     local over;
     local mx, my = imgui.GetMousePos();
+    -- the dots' colours, once a frame (ImGui's fade read with them); one point kept for every dot
+    local cFull, cUsed, cEmpty = theme.u32(FULL), theme.u32(USED), theme.u32(EMPTY, 0.45);
+    local P = DOT_AT;
     for i, b in ipairs(bags) do
         if i > 1 then x = x + M.BAG_GAP * s; end
         local x0 = x;
         local full = b.n >= b.max;
+        local cLit = full and cFull or cUsed;
         local per = M.COLS * M.ROWS;
         for k = 1, b.blocks do
             local bx = x + (k - 1) * (blockW() + M.BLOCK_GAP) * s;
@@ -346,10 +373,11 @@ local function drawGrid(win)
                 if slot > b.max then break; end
                 local cx = bx + (j % M.COLS) * d + d / 2;
                 local cy = win.y + math.floor(j / M.COLS) * d + d / 2;
+                P[1], P[2] = cx, cy;
                 if M.lit(b, slot) then
-                    dl:AddCircleFilled({ cx, cy }, r, theme.u32(full and FULL or USED), 12);
+                    dl:AddCircleFilled(P, r, cLit, 12);
                 else
-                    dl:AddCircleFilled({ cx, cy }, r * 0.8, theme.u32(EMPTY, 0.45), 12);
+                    dl:AddCircleFilled(P, r * 0.8, cEmpty, 12);
                 end
             end
         end

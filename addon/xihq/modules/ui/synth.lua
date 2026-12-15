@@ -137,7 +137,9 @@ end
 ---How many of each item your Inventory holds, and elsewhere (other bags): have[id], away[id].
 function M.counts()
     local have, away = {}, {};
-    for _, it in ipairs(M.bag(0)) do have[it.id] = (have[it.id] or 0) + it.count; end
+    for _, it in ipairs(M.bag(0)) do   -- (not what is locked: in the bazaar, or a trade)
+        if (it.flags or 0) == 0 then have[it.id] = (have[it.id] or 0) + it.count; end
+    end
     for _, b in ipairs({ 5, 6, 7 }) do   -- Mog Satchel, Sack, Case
         for _, it in ipairs(M.bag(b)) do away[it.id] = (away[it.id] or 0) + it.count; end
     end
@@ -149,7 +151,7 @@ end
 function M.bench(r)
     local inv = M.bag(0);
     local left = {};   -- inventory index -> count still free
-    for _, it in ipairs(inv) do left[it.index] = it.count; end
+    for _, it in ipairs(inv) do left[it.index] = (it.flags or 0) == 0 and it.count or 0; end   -- locked (bazaar): not used
     local function take(id)
         for _, it in ipairs(inv) do
             if it.id == id and (left[it.index] or 0) > 0 then

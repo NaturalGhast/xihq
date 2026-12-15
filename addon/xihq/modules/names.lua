@@ -21,7 +21,9 @@ local M = {
     set = {},            -- [index] = true: others whose bit XIHQ set
 };
 
-M.SIG = '83E1F789882801000033C0668B4608';   -- and ecx,-9; mov [eax+0x128],ecx; xor eax,eax; mov ax,[esi+8]
+-- and ecx,-9; mov [eax+0x128],ecx; xor eax,eax; mov ax,[esi+8]. The and's byte (+2) is left out: an earlier load
+-- that never unloaded leaves it 0xFF, and it is found and put back all the same (review M4).
+M.SIG = '83E1??89882801000033C0668B4608';
 M.AT, M.WAS, M.KEEP = 0x02, 0xF7, 0xFF;     -- the and's byte: as the game has it, and keeping every bit
 M.HIDE = 0x08;                               -- render flags 2: no name
 M.COUNT = 0x900;                             -- entity slots
@@ -34,6 +36,7 @@ M.write8 = function (a, v) ashita.memory.write_uint8(a, v); end
 M.ent = function () return AshitaCore:GetMemoryManager():GetEntity(); end
 M.me = function () return AshitaCore:GetMemoryManager():GetParty():GetMemberTargetIndex(0); end
 M.on = function () return false; end          -- set by XIHQ: XIHQ on (not classic mode), in the world
+M.patchesAllowed = function () return require('lib.safemode').patchesAllowed(); end   -- /xihq patches off: none
 M.cutscene = function () return false; end    -- set by XIHQ: a cutscene runs (modules/camera)
 
 local function own()
@@ -43,11 +46,11 @@ end
 
 ---The update's byte: 0xFF (keep the bit) or back to 0xF7. False when the code isn't as worked out.
 function M.patch(on)
+    if M.at == nil then M.locate(); end
     if on == M.patched then return true; end
-    if M.at == nil then
-        local ok, p = pcall(M.find);
-        M.at = (ok and p and p ~= 0) and p or false;
-        if not M.at then debug.log('names: the player update not found: your name stays the game\'s'); end
+    if on then   -- safe mode (/xihq patches off): the game's code left as it is (review M5)
+        local okA, allowed = pcall(M.patchesAllowed);
+        if not okA or allowed ~= true then return false; end
     end
     if not M.at then return false; end
     local want, from = on and M.KEEP or M.WAS, on and M.WAS or M.KEEP;
@@ -60,6 +63,21 @@ function M.patch(on)
     M.write8(M.at + M.AT, want);
     M.patched = on;
     return true;
+end
+
+---Finds the update's byte, once. Left 0xFF by an earlier load: taken as patched, so it is put back when your name
+---shows.
+function M.locate()
+    if M.at ~= nil then return M.at; end
+    local ok, p = pcall(M.find);
+    M.at = (ok and p and p ~= 0) and p or false;
+    if not M.at then debug.log('names: the player update not found: your name stays the game\'s'); return false; end
+    local okB, b = pcall(M.read8, M.at + M.AT);
+    if okB and b == M.KEEP then
+        M.patched = true;
+        debug.log('names: the player update left changed by an earlier load: taken over');
+    end
+    return M.at;
 end
 
 local function setBit(e, i, on)
@@ -88,6 +106,7 @@ function M.tick()
         if M.ownSet or next(M.set) or M.patched then M.restore(); end
         return;
     end
+    if M.at == nil then M.locate(); end
     local e = M.ent();
     local me = M.me();
     local okC, cut = pcall(M.cutscene);

@@ -17,7 +17,7 @@
 *
 * No patches: config\addons\xihq\no-patches (/xihq patches off). XIHQ runs, but changes none of the game's code
 * (the hidden game menus, the facing held while backing up, camera collision and reach, the jump's landing test
-* and its emote).
+* and its emote, your name hidden over your head, the scene DLL's markers, the auction menu away from a counter).
 *
 * A change that doesn't find what it expects (another game build, another tool there first) writes nothing; one
 * [XIHQ] line says that feature is off (M.mismatch, once per feature a load).
