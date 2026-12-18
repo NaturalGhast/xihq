@@ -129,6 +129,20 @@ M.sys = {
     say = function () end,   -- set by XIHQ: a line in the chat
     classic = function () return false; end,   -- set by XIHQ: whether XIHQ is off (classic mode, settings.classic)
     pad = function () return require('modules.pad.init'); end,
+    -- the Moogle's menu (modules/ui/moogle): its cursor put on a row; the row it's on (nil: no menu up)
+    moogRow = function (row)
+        local mg = require('modules.ui.moogle');
+        local v = mg.at;
+        if not v or not v.entry then return false, "the Moogle's menu isn't up"; end
+        if row > #(v.rows or {}) then return false, ('%s has %d rows'):format(tostring(v.name), #(v.rows or {})); end
+        local ok, there = pcall(mg.point, v.entry, row);
+        if not ok or not there then return false, ("couldn't put the cursor on row %d"):format(row); end
+        return true;
+    end,
+    moogCursor = function ()
+        local v = require('modules.ui.moogle').at;
+        return v and tonumber(v.cursor) or nil;
+    end,
     ---what a check looks at now (a string to compare, case ignored), for steps.check's kinds
     look = function (what, arg)
         local pad = require('modules.pad.init');
@@ -241,6 +255,20 @@ OPS.char = {
 OPS.id = { start = function (c) return true, 'run id ' .. run.id; end };
 OPS.log = { start = function (c) return true, c.step.text; end };
 OPS.state = { start = function (c) return true, M.sys.state(); end };
+
+-- The Moogle's menu up: its cursor put on a row (modules/ui/moogle point, as a click on the row does; no Enter),
+-- so a drive starts from a known row (the game keeps the last one). Done once the menu reads it there.
+OPS.moogrow = {
+    start = function (c)
+        local ok, why = M.sys.moogRow(c.step.row);
+        if not ok then return false, why; end
+    end,
+    poll = function (c)
+        local at = M.sys.moogCursor();
+        if at == c.step.row then return true, ('cursor on row %d'):format(at); end
+        if c.age >= 2 then return false, ('the cursor is on row %s'):format(tostring(at)); end
+    end,
+};
 OPS.journal = {
     start = function (c)
         if M.sys.look('window', 'journal') ~= 'open' then return false, 'the Journal is closed'; end

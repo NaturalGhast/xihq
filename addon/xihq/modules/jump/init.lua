@@ -206,9 +206,9 @@ end
 ---Where a fall from one place to another meets the floor (the game's own test): its height, nil for no
 ---floor between, false when the game can't be asked (seam for tests).
 M.landTest = function (fx, fh, fy, tx, th, ty)
-    local ok, hit = pcall(probe.fall, fx, fh, fy, tx, th, ty);
-    if not ok then return false; end
-    return hit;
+    local ok, hit, why = pcall(probe.fall, fx, fh, fy, tx, th, ty);
+    if not ok then return false, tostring(hit); end
+    return hit, why;
 end
 
 ---Height above the start t seconds in (a parabola: up for RISE to H (HEIGHT unless given), back to the
@@ -328,10 +328,21 @@ function M.press()
     end
     J = { r = r, base = r.h, start = r.h, g0 = onMap and g0 or nil, t0 = M.now() + (emote and M.LEAD or 0),
         last = r.h, x = r.x, y = r.y, pulls = 0, ride = 0, pushes = 0, traced = -1, emote = emote };
-    -- the game's fall test, if it answers here: from the feet to a little below, it finds the floor
-    J.game = M.landTest(r.x, r.h - 0.05, r.y, r.x, r.h + 0.2, r.y) ~= false;
-    if not J.game then debug.log("jump: the game's fall test can't be asked: landing by the walking map"); end
+    -- Whether the game's fall test answers here is asked at the jump's first frame, on the thread the game draws
+    -- on: not here, in the key handler (probe.fallRefused).
+    J.game = nil;
     return true;
+end
+
+---The jump's first frame: does the game's fall test answer here (from the feet to a little below, it finds the
+---floor)? Asked once a jump.
+local function askGame()
+    local r = J.r;
+    local hit, why = M.landTest(r.x, r.h - 0.05, r.y, r.x, r.h + 0.2, r.y);
+    J.game = hit ~= false;
+    if not J.game then
+        debug.log("jump: the game's fall test can't be asked (%s): landing by the walking map", tostring(why));
+    end
 end
 
 M.SETTLE = 200      -- yalms below that a jump ending in the air looks for a floor to settle on
@@ -357,6 +368,7 @@ end
 
 ---Each scene: the height along the arc.
 function M.frame()
+    pcall(probe.markScene);   -- (the thread the game's fall test may be asked on)
     if not M.on then return; end
     ensureFlat();
     if T then
@@ -370,6 +382,7 @@ function M.frame()
         debug.log('jump: ended: left the zone');
         return;
     end
+    if J.game == nil then askGame(); end
     local r = J.r;
     local ent = probe.entity();
     if probe.playerIndex() ~= r.idx or ent:GetActorPointer(r.idx) ~= r.actor then return stop('character changed'); end

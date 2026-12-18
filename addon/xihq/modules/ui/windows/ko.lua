@@ -260,7 +260,7 @@ M.ASK_CAST, M.ASK_USE = '%s wishes to cast %s on you.', '%s wishes to use %s on 
 M.H, M.H_RAISE = 130, 220;   -- the box's height: plain, with a raise offered
 
 M.def = {
-    id = 'ko', title = 'K.O.', w = 420, h = 130, x = 0.39, y = 0.16, resizable = false,
+    id = 'ko', title = 'K.O.', gameKeys = true, w = 420, h = 130, x = 0.39, y = 0.16, resizable = false,
     chrome = {
         noTitle = true,
         title = 24,                     -- the strip it's dragged by

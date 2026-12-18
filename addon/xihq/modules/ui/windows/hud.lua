@@ -1581,6 +1581,7 @@ local GLYPH = {
 GLYPH.social = GLYPH.search;
 GLYPH.linkshell = GLYPH.search;
 GLYPH.roe = GLYPH.journal;
+GLYPH.widescan = GLYPH.map;
 M.GLYPH = GLYPH;
 
 M.MENU = {
@@ -1595,6 +1596,7 @@ M.MENU = {
     { id = 'map',       label = 'Map', act = function () M.wm.toggle('areamap'); end, key = 'win_map' },
     -- off the bar (bar = false), in its More windows list: the menu bar keeps its size
     { id = 'members',   label = 'Party Members', act = function () M.wm.toggle('members'); end, bar = false },
+    { id = 'widescan',  label = 'Wide Scan', act = function () M.wm.toggle('widescan'); end, bar = false },
     { id = 'synth',     label = 'Synthesis', act = function () M.wm.toggle('synth'); end, key = 'win_synth', bar = false },
     { id = 'roe',       label = 'Records of Eminence', act = function () M.wm.toggle('roe'); end, key = 'win_roe', bar = false },
     { id = 'social',    label = 'Social', act = function () M.wm.toggle('social'); end, bar = false },

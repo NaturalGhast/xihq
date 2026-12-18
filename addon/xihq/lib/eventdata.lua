@@ -530,7 +530,9 @@ function M.decodeQuery(raw, ctx)
         elseif b == 0x07 then
             if question then
                 local t = finish();
-                if t ~= '' then options[#options + 1] = t; items[#options] = rowItem; named[#options] = rowNamed or nil; end
+                -- a blank option keeps its place: the mask and the game's cursor count it (a guard's supplies
+                -- question starts with five blank ones, hidden, before the regions)
+                options[#options + 1] = t; items[#options] = rowItem; named[#options] = rowNamed or nil;
                 rowItem, rowNamed = nil, false;
             else
                 lit(' ');
@@ -650,6 +652,10 @@ function M.decodeQuery(raw, ctx)
     local rest = finish();
     if question then
         if rest ~= '' then options[#options + 1] = rest; items[#options] = rowItem; named[#options] = rowNamed or nil; end
+        while #options > 0 and options[#options] == '' do   -- blank ones at the end: none of the list's
+            items[#options], named[#options] = nil, nil;
+            options[#options] = nil;
+        end
     else
         question = rest;
     end

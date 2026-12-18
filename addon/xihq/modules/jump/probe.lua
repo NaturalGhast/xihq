@@ -50,7 +50,8 @@ if okFfi then
         'uint32_t GetModuleFileNameA(void* module, char* name, uint32_t size);',
         'typedef uint32_t (__thiscall *xihq_walk_t)(void* world, const float* from, const float* to, float* out);',
         'typedef struct { void* BaseAddress; void* AllocationBase; uint32_t AllocationProtect; size_t RegionSize; uint32_t State; uint32_t Protect; uint32_t Type; } xihq_probe_MBI;',
-        'size_t VirtualQuery(const void* addr, xihq_probe_MBI* info, size_t len);',
+        -- (its own name: another add-on file's VirtualQuery, declared first with its own struct, would be kept)
+        'size_t __stdcall xihq_probe_VirtualQuery(const void* addr, xihq_probe_MBI* info, size_t len) __asm__("VirtualQuery");',
     }) do pcall(ffi.cdef, d); end
 end
 
@@ -320,50 +321,60 @@ jumptest ground asks it, at the start of the next frame (the thread the game ask
 the character's place raised by several heights, and logs the answers: what it does with a place in the
 air, on a rock, beside one, tells whether a jump can ask it where to land.
 --]]
-M.WALK = { rva = 0x182FE0, world = 0x6330DC, sig = '8B44240C8B542408508B442408525081C178010000' };
--- The fall's test: the movement step's call at FFXiMain+0A52A1 (from, to = lowered by the fall speed,
--- out; on the world), landed if it answers non-zero. In memory that call leads out of FFXiMain (hooked,
--- or another module): found from the call itself at run time.
-M.FALL = { call = 0x0A52A1, world = 0x0A529B };   -- the call, and its 'mov ecx, [world]' before it
+-- Both are found by their bytes, not at fixed offsets: XI Forever's game moved to the retail build (FFXiMain 3.0.0.0,
+-- 2026-12-18) and everything after +0A5000 shifted (the walking test +182FE0 -> +1830D0, the call +0A52A1 -> +0A5391).
+-- The walking test: "mov eax,[esp+c] / mov edx,[esp+8] / push eax / mov eax,[esp+8] / push edx / push eax / add ecx,
+-- 178h / call / and eax,0FFh / ret 0Ch", then padding and a lone "ret". The same bytes but the call come just before it
+-- (another test, the one at +16FDA0): the padding and "ret" after are only this one's. 2026-12-06 build +182FE0.
+-- The fall's test: the movement step's "mov ecx, [the world] / call" (from, to = lowered by the fall speed, out),
+-- landed if it answers non-zero. In memory that call leads out of FFXiMain on XI Forever (XIris's hook).
+M.WALK = { sig = '8B44240C8B542408508B442408525081C178010000E8????????25FF000000C20C00' .. ('90'):rep(14) .. 'C3' };
+M.SITE = { sig = 'C686E005000000D95C24??518B0D????????E8????????85C0', mov = 12, call = 18 };
+
+-- Seam for tests: where the bytes are in FFXiMain (0: not found).
+M.memFind = function (sig) return ashita.memory.find('FFXiMain.dll', 0, sig, 0, 0) or 0; end
+
+local found;   -- { base, walk, world (the address the world is kept at), call } or { base, why }
+
+---The walking test, the movement step's call and where the world is kept, in this game build: a table, or nil and why.
+function M.places()
+    local base = M.moduleBase();
+    if base == 0 then return nil, 'no FFXiMain'; end
+    if found and found.base == base then return found.walk and found or nil, found.why; end
+    found = { base = base };
+    local okW, walk = pcall(M.memFind, M.WALK.sig);
+    local okS, site = pcall(M.memFind, M.SITE.sig);
+    if not okW or not walk or walk == 0 then found.why = "FFXiMain's walking test is not found in this game build";
+    elseif not okS or not site or site == 0 then found.why = "the movement step's fall test is not found in this game build";
+    elseif not M.readable(site + M.SITE.mov, M.SITE.call - M.SITE.mov + 5) then found.why = 'its call is not readable';
+    else
+        local world = M.read32(site + M.SITE.mov + 2);
+        if not M.readable(world, 4) then found.why = 'the world is not readable';
+        else found.walk, found.world, found.call = walk, world, site + M.SITE.call; end
+    end
+    if found.why then return nil, found.why; end
+    return found;
+end
 
 local walkBufs;
 
 ---Where the movement step's fall test call leads: address, or nil and why.
 function M.fallTarget()
-    local base = M.moduleBase();
-    if base == 0 then return nil, 'no FFXiMain'; end
-    if not M.readable(base + M.FALL.world, M.FALL.call - M.FALL.world + 5) then
-        return nil, ('FFXiMain+%06X is not readable in this game build'):format(M.FALL.call);
-    end
-    local at = ffi.cast('const uint8_t*', base + M.FALL.call);
-    local mov = ffi.cast('const uint8_t*', base + M.FALL.world);
-    if at[0] ~= 0xE8 or mov[0] ~= 0x8B or mov[1] ~= 0x0D
-        or ffi.cast('const uint32_t*', mov + 2)[0] ~= base + M.WALK.world then
-        return nil, ('FFXiMain+%06X is not the fall test call in this game build'):format(M.FALL.call);
-    end
-    local rel = ffi.cast('const int32_t*', at + 1)[0];
-    return (base + M.FALL.call + 5 + rel) % 0x100000000;
+    local pl, why = M.places();
+    if not pl then return nil, why; end
+    local rel = bit.tobit(M.read32(pl.call + 1));
+    return (pl.call + 5 + rel) % 0x100000000;
 end
----The walking test, if this is the game build it was found in: fn, world. nil and why if not.
+---The walking test, if this game build has it: fn, world. nil and why if not.
 function M.walkTest()
     if not okFfi then return nil, 'no ffi'; end
     local okU, unsafe = pcall(M.unsafe);
     if not okU or unsafe then return nil, okU and unsafe or 'safety check failed'; end
-    local base = M.moduleBase();
-    if base == 0 then return nil, 'no FFXiMain'; end
-    local want = M.WALK.sig;
-    if not M.readable(base + M.WALK.rva, #want / 2) or not M.readable(base + M.WALK.world, 4) then
-        return nil, ('FFXiMain+%06X is not readable in this game build'):format(M.WALK.rva);
-    end
-    local code = ffi.cast('const uint8_t*', base + M.WALK.rva);
-    for i = 0, #want / 2 - 1 do
-        if code[i] ~= tonumber(want:sub(2 * i + 1, 2 * i + 2), 16) then
-            return nil, ('FFXiMain+%06X is not the walking test in this game build'):format(M.WALK.rva);
-        end
-    end
-    local world = ffi.cast('void**', base + M.WALK.world)[0];
+    local pl, why = M.places();
+    if not pl then return nil, why; end
+    local world = M.worldAt(pl.world);
     if world == nil then return nil, 'no world yet'; end
-    return ffi.cast('xihq_walk_t', base + M.WALK.rva), world;
+    return M.walkFn(pl.walk), world;
 end
 
 ---Asks the game's walking test from (fx, fh, fy) to (tx, th, ty): found ground?, and where it ends up.
@@ -381,11 +392,26 @@ end
 
 local fallCache;   -- { base, fn }
 
+-- Seams for tests: the walking test at an address as a function, the world kept at one (nil: none).
+M.walkFn = function (a) return ffi.cast('xihq_walk_t', a); end
+M.worldAt = function (a)
+    local w = ffi.cast('void**', a)[0];
+    if w == nil then return nil; end
+    return w;
+end
+
 ---The fall's test, ready to ask: fn, world; nil and why when it can't be (another game build, no world).
 ---Why the fall test must not be called now (nil: it may), set by modules/jump: in a Mog House and between zones
 ---the world it is called on isn't the one the character walks in, and the call crashed the game (0.9.2.1).
 M.unsafe = function () return nil; end
 
+-- What is asked is FFXiMain's own walking test (M.WALK, checked by its bytes), not whatever the movement step's call
+-- (M.SITE) leads to. On XI Forever that call leads into XIris (its d3d8.dll: 1.0.8 scales the fall by the frame
+-- rate, then calls the walking test, and sets its frame-rate factor back to 1 on every call), and other XIris versions
+-- or other tools put their own code there: code made for the game's own movement step, once a tick, not for XIHQ's
+-- asks. A jump froze the game for a player on 0.9.5.7 (2026-12-16) at a Space press, on XI Forever: that hook is the
+-- one native call a jump makes that differs from setup to setup. The walking test is what the hook itself calls; at
+-- the frame rate it was made for (factor 1) the answer is the same.
 function M.fallTest()
     if not okFfi then return nil, 'no ffi'; end
     if not M.patchesAllowed() then return nil, 'patches off'; end
@@ -395,16 +421,57 @@ function M.fallTest()
     local base = M.moduleBase();
     if base == 0 then return nil, 'no FFXiMain'; end
     if not fallCache or fallCache.base ~= base then
-        local T, why = M.fallTarget();
-        if not T then
+        local pl, why = M.places();
+        if not pl then
+            debug.log('jump: fall test: %s', why);
             pcall(M.mismatch, "Landing on the game's floor", 'this game build differs');
             return nil, why;
         end
-        fallCache = { base = base, fn = ffi.cast('xihq_walk_t', T) };
+        fallCache = { base = base, fn = M.walkFn(pl.walk), world = pl.world };
     end
-    local world = ffi.cast('void**', base + M.WALK.world)[0];
+    local world = M.worldAt(fallCache.world);
     if world == nil then return nil, 'no world yet'; end
     return fallCache.fn, world;
+end
+
+-- The walking test goes along the line in 1 + length/4 steps, adding 1/steps to a float until it reaches 1: a line
+-- millions of yalms long never gets there (FFXiMain+16FDB0, read 2026-12-16). Zones are a few thousand across.
+M.FALL_COORD = 1e5    -- no coordinate further from 0 than this is asked about
+M.FALL_LEN = 400      -- nor a line longer than this (a jump's longest: 200 down, jump.SETTLE)
+
+-- The thread the jump's frames run on (d3d_beginscene: the game's own frame, where its movement step asks too), as
+-- jump.frame marks it (rather than lib/drawthread's d3d_present). XIHQ asks the game nothing from another thread: a
+-- key handler, a command, while the game may be asking too.
+M.sys = M.sys or {};
+M.sys.tid = function () return tonumber(ffi.C.GetCurrentThreadId()); end
+M.sceneTid = nil;
+
+---jump.frame: this is the scene's thread.
+function M.markScene()
+    local ok, t = pcall(M.sys.tid);
+    if ok and t then M.sceneTid = t; end
+end
+
+---True on the scene's thread (seam); false and the two threads when not.
+M.onDrawThread = function ()
+    local ok, t = pcall(M.sys.tid);
+    if not ok or not t or not M.sceneTid then return false, ok and t or nil; end
+    return t == M.sceneTid, t;
+end
+
+local function sane(v) return type(v) == 'number' and v == v and math.abs(v) <= M.FALL_COORD; end
+
+---Whether a fall from (fx, fh, fy) to (tx, th, ty) may be asked about: nil, or why not.
+function M.fallRefused(fx, fh, fy, tx, th, ty)
+    if not (sane(fx) and sane(fh) and sane(fy) and sane(tx) and sane(th) and sane(ty)) then
+        return 'not a place in a zone';
+    end
+    if math.sqrt((tx - fx) ^ 2 + (th - fh) ^ 2 + (ty - fy) ^ 2) > M.FALL_LEN then return 'too long a line'; end
+    local okT, here, tid = pcall(M.onDrawThread);
+    if not okT or not here then
+        return ("not the game's scene thread (thread %s, scene %s)"):format(tostring(tid), tostring(M.sceneTid));
+    end
+    return nil;
 end
 
 ---Asks the game where a fall from (fx, fh, fy) to (tx, th, ty) meets the floor, as the movement step
@@ -412,6 +479,8 @@ end
 ---In game (2026-12-06): from the feet to 0.2 lower it answers the floor (on a rock: its top); from higher,
 ---with no floor between, it doesn't.
 function M.fall(fx, fh, fy, tx, th, ty)
+    local refused = M.fallRefused(fx, fh, fy, tx, th, ty);
+    if refused then return false, refused; end
     local fn, world = M.fallTest();
     if not fn then return false, world; end
     walkBufs = walkBufs or { ffi.new('float[4]'), ffi.new('float[4]'), ffi.new('float[16]') };
@@ -507,7 +576,7 @@ M.ADDR_MAX = 0x7FFF0000   -- the top of the game's (32-bit) address space
 function M.readable(a, n)
     if a < 0x10000 or a >= M.ADDR_MAX then return false; end
     mbiBuf = mbiBuf or ffi.new('xihq_probe_MBI');
-    if ffi.C.VirtualQuery(ffi.cast('const void*', a), mbiBuf, ffi.sizeof(mbiBuf)) == 0 then return false; end
+    if ffi.C.xihq_probe_VirtualQuery(ffi.cast('const void*', a), mbiBuf, ffi.sizeof(mbiBuf)) == 0 then return false; end
     local pr = mbiBuf.Protect;
     if mbiBuf.State ~= 0x1000 or bit.band(pr, 0x101) ~= 0 or bit.band(pr, 0xEE) == 0 then return false; end
     local rbase = tonumber(ffi.cast('uintptr_t', mbiBuf.BaseAddress));
@@ -985,7 +1054,7 @@ local function mfFrame()
             debug.log('jumptest motionfind: done, %d found, %.1f MB looked through', #MF.found, MF.seen / 0x100000);
             MF = nil; return;
         end
-        if ffi.C.VirtualQuery(ffi.cast('const void*', a), mbi, ffi.sizeof(mbi)) == 0 then MF.addr = MF.stop; return; end
+        if ffi.C.xihq_probe_VirtualQuery(ffi.cast('const void*', a), mbi, ffi.sizeof(mbi)) == 0 then MF.addr = MF.stop; return; end
         local rbase = tonumber(ffi.cast('uintptr_t', mbi.BaseAddress));
         local rend = rbase + tonumber(mbi.RegionSize);
         local pr = mbi.Protect;

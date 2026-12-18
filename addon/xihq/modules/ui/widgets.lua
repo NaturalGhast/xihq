@@ -83,10 +83,11 @@ function W.text(dl, x, y, text, col, size, bold, shadow)
     if not ok then error(err, 0); end
 end
 
----Draws text so its right edge is at x.
+---Draws text so its right edge is at x; its width.
 function W.textRight(dl, x, y, text, col, size, bold, shadow)
     local w = W.measure(text, size, bold);
     W.text(dl, x - w, y, text, col, size, bold, shadow);
+    return w;
 end
 
 function W.textCentre(dl, cx, y, text, col, size, bold, shadow)
@@ -1209,10 +1210,48 @@ function W.menuTop(top, i, n, rows)
     return math.max(0, top);
 end
 
----The window's mouse messages (before the camera and the game see them): a press outside every window
----closes an open menu, and that click is kept from the game. (With mouselook on, a click on the world comes
----back from the camera as an instant press and release, which ImGui never sees as a click; so it's done here,
----not only in drawMenu.)
+---A menu row's action, as a click on it gives it (left: it[2]; right: it.alt, a row's own menu).
+local function runRow(m, it, right)
+    W.menu, W.menuWas = nil, m;
+    local ok, err = pcall(right and it.alt or it[2]);
+    if not ok then print('[XIHQ] ' .. tostring(err)); end
+end
+
+---A press on one of the open menu's rows (drawn last frame: m.hits) is the menu's own: its row acts here and
+---the press and its release are kept from everything after (the camera, XIHQ's click targeting, the game's
+---button count). Given on to the game, the menu's Attack was also a click on nothing there (in game: the game's
+---command menu followed it, taken for one a click on nothing opened). True when it took the press.
+local function menuPress(e)
+    local m, msg = W.menu, e.message;
+    if not (m and m.hits) or (msg ~= 0x201 and msg ~= 0x203 and msg ~= 0x204) then return false; end
+    local x, y = tonumber(e.x), tonumber(e.y);
+    if not x then return false; end
+    for _, h in ipairs(m.hits) do
+        if x >= h[1] and x < h[3] and y >= h[2] and y < h[4] then
+            local it = m.items[h[5]];
+            if not it then return false; end
+            local dbg = package.loaded['lib.debug'];
+            if type(dbg) == 'table' and dbg.on then
+                dbg.log('menu: press on "%s" (%s): the menu\'s, kept from the game', tostring(it[1]),
+                    msg == 0x204 and 'right' or 'left');
+            end
+            if msg == 0x204 then
+                if it.alt then runRow(m, it, true); end
+            elseif not it[3] then
+                runRow(m, it, false);
+            end
+            W.swallowUp = msg == 0x204 and 0x205 or 0x202;
+            e.blocked = true;
+            return true;
+        end
+    end
+    return false;
+end
+
+---The window's mouse messages (before the camera and the game see them): a press on an open menu's row is the
+---menu's (menuPress); a press outside every window closes an open menu, and that click is kept from the game.
+---(With mouselook on, a click on the world comes back from the camera as an instant press and release, which
+---ImGui never sees as a click; so it's done here, not only in drawMenu.)
 function W.worldMouse(e, overWindow)
     local msg = e.message;
     if W.swallowUp and (msg == 0x202 or msg == 0x205) and msg == W.swallowUp then
@@ -1220,6 +1259,7 @@ function W.worldMouse(e, overWindow)
         e.blocked = true;
         return;
     end
+    if menuPress(e) then return; end
     if not (W.menu or W.drop) or overWindow then return; end
     if msg == 0x201 or msg == 0x204 then   -- WM_LBUTTONDOWN, WM_RBUTTONDOWN
         W.menu, W.drop = nil, nil;
@@ -1289,6 +1329,7 @@ function W.drawMenu()
     local x, y = math.min(m.x, io.DisplaySize.x - w - 4), math.min(m.y, io.DisplaySize.y - h - 4);
     if m.bottom then y = math.max(4, m.bottom - h); end   -- opened above something (the Main Menu's lists)
     m.drawnAt = { x, y, w, h };
+    local hits = {};   -- this frame's rows on the screen: { x0, y0, x1, y1, item } (W.worldMouse's menuPress)
     imgui.SetNextWindowPos({ x, y }, ImGuiCond_Always);
     imgui.SetNextWindowSize({ w, h }, ImGuiCond_Always);
     imgui.SetNextWindowFocus();
@@ -1351,6 +1392,7 @@ function W.drawMenu()
                 if it.back then lx = lx + bw + 6 * s; else rx = rx - bw - 6 * s; end
                 imgui.SetCursorScreenPos({ bx, cy + 2 * s });
                 imgui.InvisibleButton('##mi' .. i, { bw, pinH - 6 * s });
+                hits[#hits + 1] = { bx, cy + 2 * s, bx + bw, cy + pinH - 4 * s, i };
                 local hover;
                 if m.mouse then hover = nav.mouseOver() and not it[3];
                 else W.navItem('##mi' .. i, bx, cy + 2 * s, bw, pinH - 6 * s); hover = W.over() and not it[3]; end
@@ -1364,11 +1406,7 @@ function W.drawMenu()
                 local _, th = W.measure(label, size);
                 W.text(dl, bx + (it.back and 8 or 10) * s, cy + (pinH - th) / 2 - 1 * s, label,
                     hover and theme.C.title or theme.C.gold, size);
-                if imgui.IsItemClicked(0) and not it[3] then
-                    W.menu, W.menuWas = nil, m;
-                    local ok, err = pcall(it[2]);
-                    if not ok then print('[XIHQ] ' .. tostring(err)); end
-                end
+                if imgui.IsItemClicked(0) and not it[3] then runRow(m, it, false); end
             end
             theme.rule(dl, x + 10 * s, x + w - 10 * s, cy + pinH - 2 * s);
             cy = cy + pinH;
@@ -1402,6 +1440,7 @@ function W.drawMenu()
             local it = m.items[i];
             imgui.SetCursorScreenPos({ x + 4 * s, cy });
             imgui.InvisibleButton('##mi' .. i, { rw - 8 * s, rowH });
+            hits[#hits + 1] = { x + 4 * s, cy, x + rw - 4 * s, cy + rowH, i };
             local hover;
             if m.mouse then
                 hover = nav.mouseOver() and not it[3];
@@ -1429,14 +1468,12 @@ function W.drawMenu()
             elseif it.note then
                 W.textRight(dl, x + rw - 14 * s, cy + 7 * s, it.note, theme.C.dim, 12);
             end
+            -- (the mouse's presses on a row are taken before ImGui sees them: W.worldMouse; these are the pad's,
+            -- through the nav's click shim)
             if imgui.IsItemClicked(0) and not it[3] then
-                W.menu, W.menuWas = nil, m;
-                local ok, err = pcall(it[2]);
-                if not ok then print('[XIHQ] ' .. tostring(err)); end
+                runRow(m, it, false);
             elseif it.alt and imgui.IsItemClicked(1) then   -- a row's own right-click menu (a favorite's)
-                W.menu, W.menuWas = nil, m;
-                local ok, err = pcall(it.alt);
-                if not ok then print('[XIHQ] ' .. tostring(err)); end
+                runRow(m, it, true);
             end
             cy = cy + rowH;
         end
@@ -1446,6 +1483,7 @@ function W.drawMenu()
             W.menu = nil;
         end
         m.fresh = false;
+        m.hits = hits;
     end
     imgui.End();
 end

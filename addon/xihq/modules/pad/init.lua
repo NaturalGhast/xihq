@@ -287,9 +287,13 @@ function M.whereNow()
     local okOn, on = pcall(M.sys.on);
     if not okOn or not on then return 'off'; end
     local nav = M.nav;
-    if nav and nav.wants() then return 'windows'; end
     local okB, by = pcall(M.sys.bypass);
-    if okB and by then return 'game'; end
+    by = okB and by;
+    if nav and nav.gameReturn then nav.gameReturn(by); end   -- (its window closed: back to the game's menu)
+    -- (a game menu up with only windows that follow its cursor left, the Moogle's menu after its Delivery Box
+    -- closed: the pad is the game's keys again)
+    if nav and nav.wants() and not (by and nav.onlyGameKeys and nav.onlyGameKeys()) then return 'windows'; end
+    if by then return 'game'; end
     return 'field';
 end
 
@@ -573,10 +577,19 @@ function M.tick()
     if M.context ~= was then
         log('pad: %s -> %s', was, M.context);
         L.keys = {};
+        -- what's held as it changes was pressed for the context before: not the game's keys till let go (B that
+        -- closed XIHQ's Mog Safe window, still down as the Moogle's menu had the keys again, was the game's Esc
+        -- held: it closed the Moogle's menus too; A that talked to an NPC, its Enter on the first line)
+        -- (held the frame before too: a press in this very frame, the first that turned the pad on, is the game's)
+        L.carry = {};
+        for n, v in pairs(b) do if v and L.prev[n] then L.carry[n] = true; end end
         if M.xbar then M.xbar.reset(); end
         if M.nav and was == 'windows' then
             M.nav.leave();
-            if M.nav.away and not M.nav.wants() then M.nav.away(); end   -- (no window left for it: not left "here")
+            -- (no window left for it, or only ones that follow the game's cursor: not left "here")
+            if M.nav.away and (not M.nav.wants() or M.context == 'game' and M.nav.onlyGameKeys and M.nav.onlyGameKeys()) then
+                M.nav.away();
+            end
         end
         if M.nav and M.context == 'windows' then M.nav.enter(); end
     end
@@ -677,7 +690,9 @@ function M.tick()
         -- the keyboard's keys, held while the button (or the left stick) is
         local keys = {};
         local st = input.stickDirs(ax.lx or 0, ax.ly or 0, M.STICK_KEYS);
-        for n, k in pairs(GAME_KEYS) do if b[n] or st[n] then keys[k] = true; end end
+        local carry = L.carry or {};
+        for n in pairs(carry) do if not b[n] then carry[n] = nil; end end
+        for n, k in pairs(GAME_KEYS) do if (b[n] and not carry[n]) or st[n] then keys[k] = true; end end
         L.keys = keys;
     elseif ctx == 'windows' then
         M.nav.frame(b, ax, pressed, released);

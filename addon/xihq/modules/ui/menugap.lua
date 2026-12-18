@@ -150,6 +150,9 @@ local function fromModules(set)
     if bz then addAll(bz.held); end   -- (a bazaar the game asked for: XIHQ's window; the game's list hidden and shut)
     local guild = L['modules.ui.guild'];
     if guild and guild.enabled == false then addAll(guild.NATIVE); end   -- (XIHQ's Guild Shop off: the game's, chosen)
+    local ws = L['modules.ui.widescan'];
+    if ws and ws.enabled == false then addAll(ws.NATIVE); end   -- (XIHQ's Wide Scan off: the game's, from its map)
+    if ws then addAll(ws.held); end   -- (XIHQ's on: the game's, up anyway, hidden and shut: modules/ui/widescan)
 end
 
 ---Whether XIHQ covers the game menu name.

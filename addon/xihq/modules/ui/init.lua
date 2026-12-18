@@ -68,6 +68,7 @@ local function registerAll()
     wm.register(require('modules.ui.windows.inspect').def);
     wm.register(require('modules.ui.windows.help').def);
     wm.register(require('modules.ui.windows.duty').def);
+    wm.register(require('modules.ui.windows.widescan').def);
 end
 
 -- Trading with players, the auction house and shops are XIHQ's while its windows are on.
@@ -84,6 +85,8 @@ local function ptradeOn(settings)
     require('modules.ui.bazaar').enabled = on;
     -- and guild shops: XIHQ's Guild Shop window instead of the game's guildsho
     require('modules.ui.guild').enabled = on and rawget(settings, 'own_guild') ~= false;
+    -- and Wide Scan: its list in XIHQ's window, the game's scan menu kept shut
+    require('modules.ui.widescan').enabled = on and rawget(settings, 'own_widescan') ~= false;
 end
 
 M.ownWindows = ptradeOn;   -- the settings changed: trade / auction / shop are XIHQ's or the game's
@@ -140,6 +143,7 @@ function M.init(settings, opts)
     local guild = require('modules.ui.guild');
     guild.onOpen = function () require('modules.ui.windows.guild').opened(wm); end
     guild.S, guild.saved = settings, opts.save;
+    require('modules.ui.windows.widescan').init(wm);
     ptrade.tell = function (text) game.say(text); end
     ptradeOn(settings);
     -- the search server: where the game's own is (settings.ah_host / ah_port when it is elsewhere)
@@ -578,6 +582,7 @@ drawFrame = function (scale)
     pcall(require('modules.ui.bazaar').tick);   -- someone's bazaar: they left, or you walked away
     pcall(require('modules.ui.shop').tick);     -- a sale the shop never took
     pcall(require('modules.ui.guild').tick);    -- a guild's answer that never came
+    pcall(require('modules.ui.widescan').tick); -- a scan with no answer; the game's scan menu kept shut
     pcall(require('modules.ui.gains').tick);    -- bag changes settled into pop-ups; old ones gone
     if M.S and M.S.enabled then pcall(M.keepTrade); end
     -- logging out: XIHQ's box while its windows are on (not in classic mode); the count, or its end

@@ -1,5 +1,5 @@
 --[[
-* XIHQ - the windows' packets: Synthesis, bazaars, player trade, party invites, the auction house, shops, guild shops, the Delivery Box, the treasure pool and gear timers each see what
+* XIHQ - the windows' packets: Synthesis, bazaars, player trade, party invites, the auction house, shops, guild shops, the Delivery Box, the treasure pool, gear timers and Wide Scan each see what
 * comes in and goes out. One fails, the others still run.
 --]]
 
@@ -11,7 +11,7 @@ M.MODS = { 'modules.ui.synth', 'modules.ui.bazaar', 'modules.ui.ptrade', 'module
     'modules.ui.weather', 'modules.ui.casting', 'modules.ui.skillchain',
     'modules.ui.statuses', 'modules.ui.levels', 'modules.ui.zoning', 'modules.ui.logout', 'lib.session',
     'modules.ui.delivery', 'modules.ui.loot', 'modules.ui.gains', 'modules.ui.fame', 'modules.ui.social', 'modules.ui.linkshell',
-    'modules.ui.itemrecast', 'modules.ui.inspect' };
+    'modules.ui.itemrecast', 'modules.ui.inspect', 'modules.ui.widescan' };
 
 local warned = {};
 local function each(fn, e)

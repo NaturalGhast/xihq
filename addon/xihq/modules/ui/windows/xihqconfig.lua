@@ -938,7 +938,10 @@ end
 function M.padBack(focused)
     if not focused then
         local nav = package.loaded['modules.pad.nav'];
-        focused = nav and nav.focusRect and nav.focusRect.id;
+        local f = nav and nav.focusRect;
+        -- (only the hand drawn last frame: one left from before, this window not drawn with the pad, isn't B's)
+        if not (f and (f.frame == nav.frameNo or f.frame == (nav.frameNo or 0) - 1)) then return false; end
+        focused = f.id;
     end
     if type(focused) ~= 'string' then return false; end
     local cur = M.current();

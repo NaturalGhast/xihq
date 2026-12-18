@@ -293,6 +293,20 @@ function M.drawHint()
     pad.vcursor.drawHint(imgui.GetForegroundDrawList(), io.DisplaySize.x, io.DisplaySize.y, theme.s or 1, label, W, theme);
 end
 
+---Whether a window just opened (id, its def) takes the pad: controller mode on, the window framed (not the HUD),
+---Gamepad mode (or the mouse not used since the pad was), and the pad in the field, the windows, or with the game
+---(a game menu has the keys: the Moogle's Delivery Box and Storage, a shop, the auction house... are XIHQ's
+---windows in place of the game's, which the pad as its keys never reached). Not a window that follows the game's
+---own cursor (def.gameKeys: the Moogle's menu, Yes / No, K.O.): the pad stays the game's keys there.
+function M.takesPad(id, def)
+    if not pad.on or type(def) ~= 'table' or def.hud then return false; end
+    local ctx = pad.context;
+    if ctx ~= 'field' and ctx ~= 'windows' and ctx ~= 'game' then return false; end
+    if ctx == 'game' and def.gameKeys then return false; end
+    if pad.inputMode() == 'mouse' and (pad.padAt or -1) < (nav.otherAt or 0) then return false; end
+    return true;
+end
+
 function M.init(opts)
     o = opts;
     local xui = o.xui;
@@ -372,8 +386,11 @@ function M.init(opts)
     w.open = function (id, ...)
         local was = w.isOpen(id);
         open0(id, ...);
-        if pad.on and not was and w.defs[id] and not w.defs[id].hud and pad.inputMode() ~= 'mouse'
-            and (pad.context == 'field' or pad.context == 'windows') then nav.go(id); end
+        if not was and M.takesPad(id, w.defs[id]) then
+            -- (from a game menu: when it closes with that menu still up, the pad goes back to it, nav.gameReturn)
+            if pad.context == 'game' then nav.fromGame = id; end
+            nav.go(id);
+        end
     end
     pcall(function () require('modules.ui.windows.crossbar').register(w); end);
     pcall(function () require('modules.ui.windows.padmenu').register(w); end);

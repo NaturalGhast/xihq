@@ -229,6 +229,8 @@ add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.ow
      default = true, after = ownWindows };
 add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_guild', label = "Guild shops in XIHQ's window",
      default = true, after = ownWindows };
+add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_widescan', label = "Wide Scan in XIHQ's window",
+     default = true, after = ownWindows };
 add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_auction',
      label = "Auction House in XIHQ's window", default = true, after = ownWindows };
 add{ page = 'hud.shops', group = "XIHQ's windows", kind = 'toggle', key = 'ui.own_trade', label = "Trading in XIHQ's window",

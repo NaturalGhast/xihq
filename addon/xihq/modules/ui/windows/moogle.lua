@@ -102,7 +102,7 @@ local function draw(win)
 end
 
 M.def = {
-    id = 'moogle', title = 'Moogle', w = M.W, h = 300, x = 0.30, y = 0.26, resizable = false,
+    id = 'moogle', title = 'Moogle', gameKeys = true, w = M.W, h = 300, x = 0.30, y = 0.26, resizable = false,
     titleText = function () return moogle.at and moogle.at.title or 'Moogle'; end,
     draw = draw,
     visible = function () return moogle.at ~= nil; end,

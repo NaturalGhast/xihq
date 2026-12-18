@@ -56,6 +56,7 @@ M.DESC = {
     ['Conquest'] = 'Conquest points and who holds each region.',
     ['Synthesis'] = 'Recipes and crafting.',
     ['Map'] = 'The map of the area.',
+    ['Wide Scan'] = 'What is around you, and tracking one.',
     ['Party Members'] = 'Your party and alliance.',
     ['Player Search'] = 'Find other players.',
     ['Blacklist'] = 'Players whose words you never see.',

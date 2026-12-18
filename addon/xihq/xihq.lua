@@ -8,7 +8,7 @@
 
 addon.name    = 'xihq';
 addon.author  = 'NaturalGhast';
-addon.version = '0.9.5.7';
+addon.version = '0.9.5.8';
 addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
 addon.link    = 'https://github.com/NaturalGhast/xihq';
 
@@ -530,6 +530,14 @@ ashita.events.register('load', 'xihq_load', function ()
     -- nothing, or its chat line) would reach XIHQ's own text boxes too: never while one has the keyboard.
     local btn = require('modules.camera.buttons');
     btn.sys.keyTap = chatmod.guardTap(btn.sys.keyTap);
+    do   -- an Esc of XIHQ's, sent: the game's when it comes back through XIHQ's keys (escPressed)
+        local tap = btn.sys.keyTap;
+        btn.sys.keyTap = function (dik)
+            local r = tap(dik);
+            if dik == 0x01 then btn.sentEsc(); end
+            return r;
+        end
+    end
     -- the game's chat line is closed with an Esc it reads as a key press
     chatmod.closeGameLine = function () btn.sys.keyTap(0x01); end
     chatmod.front = function () return btn.front ~= false; end   -- (that Esc goes to the window in front)
@@ -769,6 +777,12 @@ local DIK_ESC = 0x01;
 local escFor;      -- nil (up), 'xihq' or 'game'
 local function escPressed()
     if escFor == nil then
+        local okO, own = pcall(require('modules.camera.buttons').takeOwnEsc);
+        if okO and own then
+            escFor = 'game';
+            debug.log("Esc: XIHQ's own (closing a game menu): to the game");
+            return false;
+        end
         local okP, piece = pcall(gamestate.openPiece, nil, chatmod.gameInputOpen());
         if not okP then piece = 'something (' .. tostring(piece) .. ')'; end
         if not piece and keys.bypass() then piece = 'something with the keyboard'; end

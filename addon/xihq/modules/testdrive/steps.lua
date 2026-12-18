@@ -27,6 +27,7 @@ M.USAGE = {
     'stacks <name>                logs that item\'s stacks in every bag (bag:slot xcount)',
     'stack all|<name>             Stack all (or one item\'s Stack) from the Inventory; waits for it to end, logs the note',
     'state                        logs zone, position, target, open game menu',
+    'moogrow <n>                  the Moogle\'s menu up: its cursor on row n (as a click on it does, no Enter)',
     'log <text>                   a line in the log',
     'pad <buttons> [seconds]      pad buttons held, as a pad: a, b, x, y, up..right, l1 r1 l2 r2 l3 r3, start, select (l2+a)',
     'stick <axis> <-1..1> [secs]  a stick or trigger held: lx ly rx ry lt rt',
@@ -169,6 +170,10 @@ function M.line(text)
         return { op = 'stack', text = rest };
     elseif word == 'state' then
         return { op = 'state' };
+    elseif word == 'moogrow' then   -- the Moogle's menu: its cursor on a row first (the game keeps the last one)
+        local n = tonumber(rest);
+        if not n or n < 1 or n ~= math.floor(n) then return nil, 'moogrow: a row number (1: the first)'; end
+        return { op = 'moogrow', row = n };
     elseif word == 'chatclose' then   -- XIHQ's chat input closed, as its Esc does (a held Esc never reaches it)
         return { op = 'chatclose' };
     elseif word == 'pad' then

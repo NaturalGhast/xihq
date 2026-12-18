@@ -7,6 +7,9 @@
 * (zoom in / out, the cog: lock / unlock the compass), the weather where you are in its socket, a sun going
 * round the ring with Vana'diel's time, and XIV's blue arrow for you; without them a drawn ring.
 *
+* Wide Scan's list (modules/ui/widescan) shows as dots in the game's colours (enemies red, NPCs green, players
+* blue) for a while after a scan (as long as its window is open), what is tracked ringed, at the edge when far.
+*
 * Wheel over it: zoom. Right-click: what to show. HUD Layout: move or size it.
 --]]
 
@@ -30,6 +33,7 @@ M.KINDS = {
     { key = 'npcs',     label = 'NPCs',           col = { 0.50, 0.86, 0.45, 1 } },
     { key = 'enemies',  label = 'Enemies',        col = { 0.98, 0.72, 0.30, 1 } },
     { key = 'target',   label = 'Your target',    col = { 1.00, 0.86, 0.40, 1 } },
+    { key = 'scan',     label = 'Wide Scan results', col = { 1.00, 0.86, 0.40, 1 } },
 };
 local CLAIMED_MINE  = { 0.95, 0.32, 0.30, 1 };   -- an enemy you or your party claimed
 local CLAIMED_OTHER = { 0.72, 0.50, 1.00, 1 };   -- claimed by someone else
@@ -361,6 +365,7 @@ local function menuItems()
         items[#items + 1] = { (m.info[k.key] and '[x] ' or '[  ] ') .. k.label, toggle(m.info, k.key) };
     end
     items[#items + 1] = { m.lock and 'Turn with the camera' or 'Keep north up', toggle(m, 'lock') };
+    items[#items + 1] = { 'Open Wide Scan', function () require('modules.ui.windows.widescan').open(); end };
     return items;
 end
 M.menuItems = menuItems;
@@ -441,6 +446,38 @@ local function edgeMark(dl, x, y, ang, part, col, s)
     if theme.pieceAt(dl, NAVI, part, x, y, 12, 12, 0.85 * s, ang + math.pi / 2) then return; end
     local function at(d, off) return { x + math.cos(ang + off) * d, y + math.sin(ang + off) * d }; end
     dl:AddTriangleFilled(at(7 * s, 0), at(6 * s, 2.3), at(6 * s, -2.3), theme.u32(col));
+end
+
+---Wide Scan on the ring: the list's dots while it is fresh, the one picked in its window ringed white, the one
+---tracked ringed gold (a chevron at the edge when beyond it). place(x, y): screen offset and its distance.
+function M.scanDots(dl, place, cx, cy, r, edge, s)
+    local ws = require('modules.ui.widescan');
+    local win = package.loaded['modules.ui.windows.widescan'];
+    local open = win and win.isOpen() or false;
+    local pick = open and win.V.pick or nil;
+    if ws.fresh(open) then
+        for _, e in pairs(ws.list) do
+            if e.x then
+                local sx, sy, dist = place(e.x, e.y);
+                if dist <= edge then
+                    dl:AddCircleFilled(pt(cx + sx, cy + sy), 3.6 * s, theme.u32(BLACK, 0.75), 10);
+                    dl:AddCircleFilled(pt(cx + sx, cy + sy), 2.6 * s, theme.u32(ws.COL[e.kind]), 10);
+                    if e.index == pick then dl:AddCircle(pt(cx + sx, cy + sy), 6 * s, theme.u32(WHITE, 0.95), 14, 1.6 * s); end
+                end
+            end
+        end
+    end
+    local t = ws.track;
+    if t and t.x then
+        local sx, sy, dist = place(t.x, t.y);
+        if dist > edge then
+            edgeMark(dl, cx + sx / dist * (r - 7 * s), cy + sy / dist * (r - 7 * s), math.atan2(sy, sx),
+                M.PART.edge.marker, ws.TRACK_COL, s);
+        else
+            dl:AddCircleFilled(pt(cx + sx, cy + sy), 3.6 * s, theme.u32(ws.COL[t.kind] or ws.TRACK_COL), 10);
+            dl:AddCircle(pt(cx + sx, cy + sy), 7 * s, theme.u32(ws.TRACK_COL), 16, 2 * s);
+        end
+    end
 end
 
 -- The drawn look's pieces (nothing imported), the same sizes and places.
@@ -655,6 +692,7 @@ function M.draw(win)
             end
             if d.index == me.target then targetDot = d; end
         end
+        if m.show.scan then M.scanDots(dl, place, cx, cy, r, edge, s); end
         if m.show.target and targetDot then
             local sx, sy, dist = place(targetDot.x, targetDot.y);
             if dist > edge then sx, sy = sx / dist * edge, sy / dist * edge; end

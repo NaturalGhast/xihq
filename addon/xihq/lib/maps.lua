@@ -15,7 +15,11 @@
 *     A; alpha 0x80 = solid), then the pixels. Read 3 bytes late, the picture came out 3 pixels west.
 * Checked against the server's navmeshes (2026-12-09): walkable ground lands inside the drawn paths on
 * every zone, to a third of a pixel.
-* Remapster's sharper maps are used when the kit has them (Ashita\polplugins\DATs\remapster).
+* A map file comes from XIPivot's overlays when one has it, as the game's own does (Remapster's sharper maps, under
+* whatever folder name the pack was put in): the overlays listed in Ashita\config\pivot\pivot.ini ([overlays] 0, 1,
+* ... to the first missing number; the first wins), under its root_path (Ashita\polplugins\DATs by default). XIPivot
+* hands its files to the game's own reads, not to XIHQ's, so XIHQ looks the same way. Then the kit's
+* polplugins\DATs\remapster, pivot or not.
 --]]
 
 local debug = require('lib.debug');
@@ -45,7 +49,10 @@ M.DEFAULT_QUALITY = 'medium';
 M.qualityOf = function () return M.DEFAULT_QUALITY; end   -- set by XIHQ: the saved setting
 M.STRIPE = 64;           -- source rows smoothed at a time (a 2048-wide picture: under 1 MB of buffers)
 M.UPGRADE_AFTER = 30;    -- seconds before a picture made smaller than asked is tried at its size again
-M.OVERRIDES = { 'polplugins\\DATs\\remapster\\' };
+M.OVERRIDES = { 'remapster' };    -- overlay folders looked in after XIPivot's own list (pivot.ini's or none)
+M.PIVOT_INI = 'config\\pivot\\pivot.ini';
+M.PIVOT_ROOT = 'polplugins\\DATs';
+M.PIVOT_EVERY = 15;      -- seconds pivot.ini's list is kept before it is read again (the launcher may change it)
 
 -- Seams for tests.
 M.find = function (sig) return ashita.memory.find('FFXiMain.dll', 0, sig, 0, 0); end
@@ -513,20 +520,75 @@ function M.toDds(d, maxTex, smooth)
     return out, size, ow;
 end
 
----Where a file is (Remapster's copy first, when the kit has one).
+local function slash(dir) return dir:match('[\\/]$') and dir or (dir .. '\\'); end
+
+---XIPivot's settings (pivot.ini's text): its root folder (or nil) and its overlays, the winner first.
+function M.parsePivot(text)
+    local root, list, section = nil, {}, nil;
+    local byNum = {};
+    for line in (text or ''):gmatch('[^\r\n]+') do
+        line = line:gsub('^%s+', ''):gsub('%s+$', '');
+        local sec = line:match('^%[([^%]]+)%]$');
+        if sec then
+            section = sec:lower();
+        elseif line ~= '' and not line:match('^[;#]') then
+            local k, v = line:match('^([^=]-)%s*=%s*(.-)$');
+            if k then
+                if section == 'settings' and k:lower() == 'root_path' and v ~= '' then root = v; end
+                if section == 'overlays' and tonumber(k) and v ~= '' then byNum[tonumber(k)] = v; end
+            end
+        end
+    end
+    local n = 0;
+    while byNum[n] do list[#list + 1] = byNum[n]; n = n + 1; end   -- (XIPivot stops at the first missing number)
+    return root, list;
+end
+
+local pivot = { at = nil, dirs = nil };
+M.pivotCache = pivot;
+---The folders a game file may be overlaid from, the winner first: XIPivot's, then M.OVERRIDES under the kit.
+function M.overlayDirs()
+    local now = M.clock();
+    if pivot.dirs and pivot.at and now - pivot.at < M.PIVOT_EVERY and now >= pivot.at then return pivot.dirs; end
+    local okI, install = pcall(M.installPath);
+    local dirs, seen = {}, {};
+    if okI and type(install) == 'string' and install ~= '' then
+        install = slash(install);
+        local text = M.readString(install .. M.PIVOT_INI);
+        local root, list = M.parsePivot(text);
+        if root and not (root:match('^%a:') or root:match('^[\\/]')) then root = install .. root; end   -- (relative)
+        root = slash(root or (install .. M.PIVOT_ROOT));
+        local function add(dir)
+            local key = dir:lower():gsub('/', '\\');
+            if not seen[key] then seen[key] = true; dirs[#dirs + 1] = dir; end
+        end
+        for _, name in ipairs(list) do add(slash(root .. name)); end
+        for _, name in ipairs(M.OVERRIDES) do add(slash(install .. M.PIVOT_ROOT .. '\\' .. name)); end
+        if text and not pivot.said then
+            pivot.said = true;
+            debug.log('maps: XIPivot overlays: %s', #list > 0 and table.concat(list, ', ') or 'none');
+        end
+    end
+    pivot.at, pivot.dirs = now, dirs;
+    return dirs;
+end
+
+M.exists = function (path)
+    local f = io.open(path, 'rb');
+    if f then f:close(); return true; end
+    return false;
+end
+
+---Where a file is: an overlay's copy (XIPivot's list, the winner first; Remapster's maps), else the game's own.
 function M.path(id)
     local ok, p = pcall(M.filePath, id);
     if not ok or not p or p == '' then return nil; end
     local rel = p:match('[\\/](ROM%d*[\\/].+)$');
     if rel then
-        local okI, root = pcall(M.installPath);
-        if okI and root then
-            if not root:match('[\\/]$') then root = root .. '\\'; end
-            for _, sub in ipairs(M.OVERRIDES) do
-                local q = root .. sub .. rel:gsub('/', '\\');
-                local f = io.open(q, 'rb');
-                if f then f:close(); return q; end
-            end
+        rel = rel:gsub('/', '\\');
+        for _, dir in ipairs(M.overlayDirs()) do
+            local q = dir .. rel;
+            if M.exists(q) then return q; end
         end
     end
     return p;

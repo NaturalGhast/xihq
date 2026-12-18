@@ -68,19 +68,19 @@ local function listFolder(path)
             uint32_t sizeHigh, sizeLow, reserved0, reserved1;
             char name[260]; char altName[14];
         } xihq_find_data;
-        void* FindFirstFileA(const char* pattern, xihq_find_data* data);
-        int FindNextFileA(void* find, xihq_find_data* data);
+        void* __stdcall xihq_rn_FindFirstFileA(const char* pattern, xihq_find_data* data) __asm__("FindFirstFileA");
+        int __stdcall xihq_rn_FindNextFileA(void* find, xihq_find_data* data) __asm__("FindNextFileA");
         int FindClose(void* find);
     ]]);
     local k32 = ffi.C;
     local data = ffi.new('xihq_find_data');
-    local h = k32.FindFirstFileA(join(path, '*'), data);
+    local h = k32.xihq_rn_FindFirstFileA(join(path, '*'), data);
     if h == nil or ffi.cast('intptr_t', h) == -1 then return nil; end
     local out = {};
     repeat
         local name = ffi.string(data.name);
         if name ~= '.' and name ~= '..' then out[#out + 1] = name; end
-    until k32.FindNextFileA(h, data) == 0;
+    until k32.xihq_rn_FindNextFileA(h, data) == 0;
     k32.FindClose(h);
     return out;
 end

@@ -10,7 +10,7 @@
   <img src="https://github.com/user-attachments/assets/6310e4e0-6cfd-4583-b1c1-f64255ec0b4c" alt="XI:HQ in Southern San d'Oria: the Character and Inventory windows, two hotbars, the chat window, the minimap and the Main Menu" width="100%">
 </p>
 
-**Status: beta test (0.9.5.7).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
+**Status: beta test (0.9.5.8).** Expect rough edges. If something misbehaves, **Ctrl+Shift+X** gives
 you the game's own interface back at once. Please report bugs on the [issue tracker](https://github.com/NaturalGhast/xihq/issues)
 (**Bug report** template), with a `/xihq debug` log if you can: see [Troubleshooting](#troubleshooting). Questions: [FAQ](docs/faq.md).
 
@@ -190,7 +190,7 @@ Co., Ltd. XI:HQ is not affiliated with or endorsed by Square Enix.
 
 ### From a release (Windows; Linux and Steam Deck untried)
 
-1. Download the latest release, `xihq-0.9.5.7.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
+1. Download the latest release, `xihq-0.9.5.8.zip`, from the [Releases page](https://github.com/NaturalGhast/xihq/releases).
 2. Unzip it. Put its `xihq` folder in Ashita's `addons` folder, replacing any older one:
    `Ashita\addons\xihq`. On Linux, that's inside your Wine or Proton prefix.
 3. In game: `/addon load xihq`. Load it after other add-ons that change or filter chat.
@@ -445,7 +445,7 @@ Where XI:HQ copies code, data or byte patterns, the licence is named and its tex
   copied from your own XIV install; none of XIV ships with XI:HQ. It and the importer's other Rust crates
   are listed in [THIRD-PARTY-NOTICES.md](addon/xihq/THIRD-PARTY-NOTICES.md).
 - **Craftzilla**: the Synthesis window's recipes, read from your own Craftzilla add-on when it's installed.
-- **Remapster**: sharper maps, used when installed.
+- **Remapster**: sharper maps, used when installed as an XIPivot overlay (any folder name in pivot.ini).
 - **Windower**'s packet notes. Inspired by its Itemizer, Treasury and Craft add-ons: the pace XI:HQ keeps on
   the live game for Auto-stack and repeated synthesis.
 - Inspired by **Balloon**: showing the game's own words in the talk box.

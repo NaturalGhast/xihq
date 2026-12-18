@@ -13,9 +13,16 @@
 * test) to a few bytes of its own: when on, the camera and the look-at XIHQ wants are copied into the camera and into
 * the routine's look-at, and the routine's "the camera was moved by input" count set as its own stick sets it (so it
 * doesn't settle the height back, and its line test moves the camera); then the two instructions, as they were.
-* Off, the routine runs as it always did. Locked on, the routine takes another path and never gets here: the stub's
-* count says so (M.ran), and XIHQ writes the camera as before.
-* Found by its bytes, checked before it is changed, and put back when XIHQ unloads.
+* Off, the routine runs as it always did.
+* Locked on, the routine takes another path (2026-12-18): it puts the camera where its lock wants it, then casts its own
+* line, from the character 1 yalm up to the camera, and moves the camera in on a hit (then keeps it off the ground and
+* the ceiling). Without a hook there XIHQ wrote the camera as before (camnative), reading the lock's own pose as walls:
+* in game it stepped in again and again through a fight, and every lock on or off jumped it 7 to 10 yalms between the
+* two (players: "the camera jumps around in battle"). So a second, smaller stub goes over that path's "lea eax,
+* [esp+0x28] / lea ecx, [esp+0x38] / lea edi, [ebx+0x44]" (ebx the camera), just before its line: the same camera and
+* look-at in (from the first stub's block: one switch, one count), and the game's line answers there too. That path
+* only ever sets the camera, never the look-at. Optional: not found, lock-on is written as before.
+* Found by their bytes, checked before they are changed, and put back when XIHQ unloads.
 --]]
 
 local debug = require('lib.debug');
@@ -41,6 +48,10 @@ M.SITE = { sig = '5051E8????????D905????????D81D????????83C408DFE0F6C4417A208B0D
 -- "xor ebx, ebx / cmp [the input count], ebx / jne / fld": the count of frames since input moved the camera, read
 -- after its distance limits (it settles the height back when 0).
 M.COUNT = { sig = '33DB391D????????7552D905', off = 4 };
+-- The lock path's "lea eax, [esp+0x28] / lea ecx, [esp+0x38] / lea edi, [ebx+0x44] / push eax / push edi / push ecx /
+-- mov ecx, [the collision] / call (its line) / test al, al / je": found by what follows it, as SITE.
+M.LOCK = { sig = '5057518B0D????????E8????????84C00F84', at = -11,
+           orig = '\x8D\x44\x24\x28\x8D\x4C\x24\x38\x8D\x7B\x44', mark = 'XICL' };
 M.MARK = 'XICP';
 M.FEATURE = 'Camera through the game\'s wall test';
 -- Layout: +0 mark, +4 on (u32: 0 off; 1 the camera and look-at put in as they are; 2 the camera put at the routine's
@@ -108,6 +119,64 @@ function M.stub(base, count)
     return M.MARK .. '\0\0\0\0' .. '\0\0\0\0' .. string.rep('\0', M.CODE_AT - 12) .. code;
 end
 
+---The lock path's stub, for the stub's code at at, the first stub's block at base: it counts as the first does, and
+---puts the same camera in (ebx is the camera there; in the stub esp is 4 lower than at the site).
+function M.lockStub(at, base)
+    local function mov(from, off) return '\xA1' .. le(base + from) .. '\x89\x43' .. string.char(off); end   -- mov eax, [base+from] / mov [ebx+off], eax
+    local function keep(off, to) return '\x8B\x43' .. string.char(off) .. '\xA3' .. le(base + to); end      -- mov eax, [ebx+off] / mov [base+to], eax
+    -- fld dword [ebx+0x50+i] / fadd dword [base+from] / fstp dword [ebx+to]: its look-at plus the way out
+    local function add(i, from, to) return '\xD9\x43' .. string.char(0x50 + i) .. '\xD8\x05' .. le(base + from) .. '\xD9\x5B' .. string.char(to); end
+    local put = mov(12, 0x44) .. mov(16, 0x48) .. mov(20, 0x4C) .. mov(24, 0x50) .. mov(28, 0x54) .. mov(32, 0x58);
+    local out = add(0, 12, 0x44) .. add(4, 16, 0x48) .. add(8, 20, 0x4C);
+    put = put .. '\xEB' .. string.char(#out);
+    local place = table.concat({
+        keep(0x44, 36), keep(0x48, 40), keep(0x4C, 44),
+        '\x83\x3D' .. le(base + 4) .. '\x02', '\x74' .. string.char(#put),
+        put, out,
+    });
+    local code = table.concat({
+        '\xFF\x05' .. le(base + 8),                          -- inc dword [runs] (the first stub's)
+        '\x83\x3D' .. le(base + 4) .. '\x00',                -- cmp dword [on], 0
+        '\x0F\x84' .. le(#place),
+        place,
+        '\x8D\x44\x24\x2C', '\x8D\x4C\x24\x3C', '\x8D\x7B\x44',  -- lea eax, [esp+0x2c] / lea ecx, [esp+0x3c] / lea edi, [ebx+0x44]
+        '\xC3',
+    });
+    return M.LOCK.mark .. le(base) .. string.rep('\0', M.CODE_AT - 8) .. code;
+end
+
+-- The site in front of a hook: the stub's code it calls, when that is ours (marked), else nil and why.
+local function ours(f, orig, mark)
+    local now = M.read(f, #orig);
+    if now == orig then return nil, 'as found'; end
+    local to = f + 5 + bit.tobit(u32(now, 2));
+    local okM, m = pcall(M.read, to - M.CODE_AT, 4);
+    if now:byte(1) ~= 0xE8 or now:sub(6) ~= string.rep('\x90', #orig - 5) or not okM or m ~= mark then return nil, 'changed'; end
+    return to - M.CODE_AT;
+end
+
+---The lock path's hook, after the first: optional (not found, lock-on is written as before).
+local function setupLock(base)
+    local okL, l = pcall(M.find, M.LOCK.sig);
+    if not okL or not l or l == 0 then debug.log('camgame: the lock path NOT found: locked on, written as before'); return; end
+    l = l + M.LOCK.at;
+    local at, why = ours(l, M.LOCK.orig, M.LOCK.mark);
+    if at then
+        M.writeCode(at, M.lockStub(at, base));
+        M.hook.lock = { site = l, mem = M.ptr(at), base = at };
+        debug.log('camgame: lock path taken over (%08X)', at);
+        return;
+    end
+    if why ~= 'as found' then debug.log('camgame: the lock path is not as expected: locked on, written as before'); return; end
+    local mem = M.alloc(256);
+    if mem == nil then return; end
+    at = M.addr(mem);
+    M.writeCode(at, M.lockStub(at, base));
+    if not M.writeCode(l, '\xE8' .. rel(l + 5, at + M.CODE_AT) .. string.rep('\x90', #M.LOCK.orig - 5)) then M.free(mem); return; end
+    M.hook.lock = { site = l, mem = mem, base = at };
+    debug.log('camgame: lock path hooked at %08X (stub %08X)', l, at);
+end
+
 ---Finds the site and hooks it, once. False when it can't (then XIHQ writes the camera as before).
 function M.setup()
     if M.ready ~= nil then return M.ready; end
@@ -139,6 +208,7 @@ function M.setup()
             M.hook = { site = f, mem = M.ptr(base), base = base };
             debug.log('camgame: taken over (%08X)', base);
             pcall(safemode.patched, 'camgame: taken over');
+            setupLock(base);
             return;
         end
         local mem = M.alloc(256);
@@ -153,6 +223,7 @@ function M.setup()
         M.hook = { site = f, mem = mem, base = base };
         debug.log('camgame: hooked at %08X (stub %08X, input count %08X)', f, base, count);
         pcall(safemode.patched, 'camgame: hooked');
+        setupLock(base);
     end);
     if not ok then debug.log('camgame: %s', tostring(err)); end
     M.ready = M.hook ~= nil;
@@ -201,6 +272,8 @@ function M.restore(full)
     local h = M.hook;
     if h then
         M.write32(h.base + 4, 0);
+        local l = h.lock;   -- (its own block reads the first's: the first freed last)
+        if full and l and M.writeCode(l.site, M.LOCK.orig) then M.free(l.mem); end
         if full and M.writeCode(h.site, M.SITE.orig) then M.free(h.mem); end
     end
     M.hook, M.on, M.ready = nil, nil, nil;

@@ -14,7 +14,7 @@ its title bar and resized from the gold corner at its bottom right. **Esc** clos
 | I | **Inventory**. Bags as tabs, items as icons. Double-click to use or equip, right-click for more, search every bag. Gear you're wearing has an **E** (or hide it with *Hide equipped*). The order dropdown shows items by **Type**, **Name**, **Level**, **Stack** or **Newest** (a view: nothing moves), and **Sort** has the server merge part stacks in the open bag. **Auto-stack** (in the same dropdown, off to start) merges them when two part stacks of an item turn up, never in a fight, an event or a trade. An item moved into a bag joins a part stack of it there at once; a **Split** stays split. The Mog Safe, Storage and Locker sort only in the Mog House. **Grid / List** in the footer (or **Items shown as** under HUD & Windows > Bags) shows the bag as a list: Item, Type, Lv and Qty headers sort it (click again for the other way), with the Auction House's filters over it. **Move to...** on an item's menu sends it from any bag to any other (Sack to Case straight), or drag it onto a bag's tab; the Mog Safe, Storage and Locker only in the Mog House, the Wardrobes gear only. **Split...** makes a new stack of some of a stack, in the same bag. **Stack +N** in the footer shows up while an item sits in part stacks that could be one (in one bag or across bags you can reach now; N is the slots merging frees): it lists them from every bag, and **Stack all** (or **Stack** on an item's menu) brings them together (into the Inventory when some are there: nothing is moved out of it) and has the server merge them, one request at a time, each waiting for the last to show. Worn, bazaar and traded items are left alone. A bag's merge is the server's sort, so it merges that bag's other part stacks too. |
 | None | **Armoury Chest**. A panel beside Character listing everything in your Inventory and wardrobes for the slot you clicked there, under a heading for each bag, what you wear first. Double-click to wear a piece, or drag it onto a slot in Character. Gear is worn from the bag it's in, and stays there when taken off. It opens with Character. |
 | P | **Actions & Traits**. Categories down the side, each with its lists: Magic by skill, Weapon Skills by weapon, Job Abilities and Pet Commands by job, then Traits, Mounts, General and [macros](hotbars.md#macros). **Show inactive** (under the categories, off to start) adds what your jobs and weapon can't use now, greyed: drag it onto a hotbar for later. Magic for your main job, support job or both, and a search across all. Click to use, drag onto a hotbar, right-click to set [your own icon](icons.md). |
-| M | **Map**. The zone's map, north up, kept on you. Your party and markers on it. Wheel to zoom, drag to move, the breadcrumb at the top for other areas. Right-click places a marker, removes the one under the mouse, or clears the map. |
+| M | **Map**. The zone's map, north up, kept on you. Your party, markers and Home Points (crystals) on it. Maps from XIPivot overlays, such as Remapster's, are used as the game uses them. Wheel to zoom, drag to move, the breadcrumb at the top for other areas. Right-click places a marker, removes the one under the mouse, or clears the map; **Open Wide Scan** is there too. |
 | J | **Journal**. **Key Items** (grouped and searchable, new ones marked NEW), **Quests** (current and complete, by area) and **Missions**. Pick one for its details. See [The Journal](#the-journal). |
 | N | **Synthesis**. See below. |
 | - | **System menu**. See below. |
@@ -33,7 +33,7 @@ button for its list, each entry with its key. A button with one entry opens it a
 | Character | Actions & Traits, Character, Skills, Merits, Armoury Chest, Inventory, Gear Set, Currency |
 | Duty | Journal, Trust |
 | Logs | Reputation, Conquest, Synthesis |
-| Travel | Map |
+| Travel | Map, Wide Scan |
 | Party | Party Members |
 | Social | Player Search, Blacklist, Friend List, Linkshells, Bazaar, Auction House |
 | System | The [System menu](#the-system-menu)'s entries |
@@ -116,6 +116,19 @@ a button beside the gil in the Inventory.
   [Main Menu](#the-main-menu) and the **minimap**.
 - The **minimap**: XIV's ring with the compass letters, the camera's cone, your party and markers, the
   weather and Vana'diel's time. The cog locks the compass (north up, or turning with the camera).
+
+## Wide Scan
+
+**Travel > Wide Scan** (or **Open Wide Scan** on the map's or minimap's right-click menu) lists what the server finds around you, in the
+game's colours: enemies red, NPCs green, players blue. Tabs by kind, a name search, nearest first or by name,
+each row with its distance and way (and an enemy's level). The list shows as dots on the map and minimap for
+a while after a scan, and as long as the window is open; the row you pick is ringed white.
+
+**Track** (or double-click a row) follows one: its name, distance and way at the top of the window, ringed gold
+on the maps, and pointed to at the minimap's edge when it's beyond the ring. **Stop** ends it. **Scan** asks
+again. A Wide Scan picked from the game's own map opens this window too. Turn it off with **Wide Scan in
+XIHQ's window** (HUD & Windows > Shops & Trade) for the game's own list. Show or hide the dots with **Wide
+Scan results** on the same menus.
 
 Show or hide each in the settings' **HUD & Windows > On Screen**. Move and size them in
 [HUD Layout](hud-layout.md).

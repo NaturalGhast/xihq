@@ -122,7 +122,7 @@ local function draw(win)
 end
 
 M.def = {
-    id = 'confirm', title = 'Confirm', w = M.W, h = M.height(1), x = 0.36, y = 0.35, resizable = false,
+    id = 'confirm', title = 'Confirm', gameKeys = true, w = M.W, h = M.height(1), x = 0.36, y = 0.35, resizable = false,
     chrome = {
         noTitle = true,
         title = 24,                     -- the strip it's dragged by

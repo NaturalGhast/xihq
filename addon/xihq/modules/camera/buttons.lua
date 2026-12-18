@@ -127,6 +127,8 @@ B.sys = {
     end,
     -- The game's open menu ('' for none) and its target (0 for none).
     menu = function () return require('lib.gamestate').menu(); end,
+    -- You fight (engaged).
+    engaged = function () return require('lib.gamestate').engaged(); end,
     target = function ()
         return require('lib.gametarget').target(AshitaCore:GetMemoryManager():GetTarget());
     end,
@@ -359,6 +361,10 @@ end
 -- and from the click that brings the window back (that one even with its press kept from the game). So the
 -- menu, opening within CLICK_MENU seconds of a left click the game got with its target not changed to someone
 -- new, is closed (Esc). Opened any other way (Enter on a player, the game's own keys) it stays.
+-- Never while you fight (2026-12-18, in game): the game opens it by itself as you engage, in its fight form, which
+-- Esc doesn't close; and an Esc then disengages (lock.escape). XIHQ's right-click menu's Attack, its click given
+-- to the game, then three Escs from here: engaged, and at once disengaged. That form is modules/ui/cmdmenu's,
+-- which leaves it be.
 local CLICK_MENU = 0.75;
 local CLOSE_WAIT = 15;   -- seconds the Esc may wait on XIHQ's own typing before the menu is left be
 B.click = nil;        -- { t, target }: the last left click the game got
@@ -375,7 +381,16 @@ local function closeClickMenu()
     local okM, m = pcall(B.sys.menu);
     if not okM then return; end
     local now = B.sys.now();
-    if m == MENU and B.lastMenu ~= MENU and B.click and now - B.click.t <= CLICK_MENU then
+    local okE, fighting = pcall(B.sys.engaged);
+    fighting = okE and fighting == true;
+    if fighting and m == MENU and B.lastMenu ~= MENU and B.click and now - B.click.t <= CLICK_MENU then
+        debug.log('buttons: the game opened its command menu after a click, as you engage: left be');
+    end
+    if fighting and B.closing then
+        debug.log('buttons: you fight: the command menu left be (an Esc would disengage)');
+        B.closing = nil;
+    end
+    if not fighting and m == MENU and B.lastMenu ~= MENU and B.click and now - B.click.t <= CLICK_MENU then
         local okT, cur = pcall(B.sys.target);
         cur = okT and cur or 0;
         if cur == B.click.target or cur == 0 then
@@ -395,7 +410,7 @@ local function closeClickMenu()
             B.closing.t = now;
             -- Always through B.sys.keyTap: XIHQ wraps it so no Esc lands in its own text box (chat.guardTap
             -- refuses while one has the keyboard). A refused Esc is no try: it is sent once typing is done.
-            local ok, err = pcall(B.sys.keyTap, 0x01);   -- Esc
+            local ok, err = pcall(B.sys.keyTap, 0x01);   -- Esc (one of XIHQ's own: B.sentEsc, by its wrapper)
             if ok then
                 B.closing.tries = B.closing.tries + 1;
             elseif not B.closing.refused then
@@ -405,6 +420,32 @@ local function closeClickMenu()
         end
     end
     B.lastMenu = m;
+end
+
+-- ---------------------------------------------------------------- XIHQ's own Escs
+-- An Esc XIHQ sends the game (B.sys.keyTap: to close a game menu or its chat line) comes back through XIHQ's own
+-- keys like one pressed. It is for the game: never XIHQ's Esc (disengage and drop the lock, XIHQ's windows, its
+-- System menu). Counted as sent (xihq.lua wraps B.sys.keyTap), and the next Esc presses seen within OWN_ESC are
+-- those.
+B.OWN_ESC = 0.5;
+B.ownEsc = nil;   -- { n, until }
+
+---An Esc of XIHQ's was sent to the game.
+function B.sentEsc()
+    local now = B.sys.now();
+    local o = B.ownEsc;
+    if o and now <= o.till then o.n, o.till = o.n + 1, now + B.OWN_ESC;
+    else B.ownEsc = { n = 1, till = now + B.OWN_ESC }; end
+end
+
+---An Esc press XIHQ is about to act on: true when it is one XIHQ sent (then it is the game's), counted off.
+function B.takeOwnEsc()
+    local o = B.ownEsc;
+    if not o then return false; end
+    if B.sys.now() > o.till then B.ownEsc = nil; return false; end
+    o.n = o.n - 1;
+    if o.n <= 0 then B.ownEsc = nil; end
+    return true;
 end
 
 -- Frames a press's button must read as up before the game is given its release: a real release can still be

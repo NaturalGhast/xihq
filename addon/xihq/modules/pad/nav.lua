@@ -82,6 +82,38 @@ function M.windows()
     return out;
 end
 
+-- The window that took the pad from a game menu (modules/pad/wire takesPad, with the game holding the keys: the
+-- Moogle's Mog Safe, its Delivery Box): closed with that menu still up, the pad is the game's keys again, not
+-- another window's left open (Wide Scan, the map).
+M.fromGame = nil;
+
+---With a game menu holding the keys (by) and the window that took the pad from it closed: the pad out of the
+---windows (true). The menu gone: forgotten.
+function M.gameReturn(by)
+    local id = M.fromGame;
+    if not id then return false; end
+    if not by then M.fromGame = nil; return false; end
+    local ok, open = pcall(function () return M.sys.wm().isOpen(id); end);
+    if ok and open then return false; end
+    M.fromGame = nil;
+    if not M.here then return false; end
+    M.here = false;
+    if debug.on then debug.log('pad: %s closed, its game menu up: back to the game', id); end
+    return true;
+end
+
+---Whether every window open follows the game's own cursor (def.gameKeys: the Moogle's menu, Yes / No, K.O.), and
+---at least one is: with the game holding the keys, the pad is its keys there, not the windows' (modules/pad/init).
+function M.onlyGameKeys()
+    local wm = M.sys.wm();
+    local wins = M.windows();
+    if #wins == 0 or M.sys.W().menu then return false; end
+    for _, id in ipairs(wins) do
+        if not (wm.defs[id] and wm.defs[id].gameKeys) then return false; end
+    end
+    return true;
+end
+
 ---Whether the pad is to be in XIHQ's windows now.
 function M.wants()
     if not M.here then return false; end
@@ -396,7 +428,13 @@ function M.frame(b, ax, pressed, released)
             local ok, r = pcall(d.padBack);
             took = ok and r == true;
         end
-        if not took then wm.escape(); end
+        local closed;
+        if not took then closed = wm.escape(); end
+        if debug.on then
+            local f = M.focusRect;
+            debug.log('pad: B in %s (hand %s, frame %s of %s): %s', tostring(wins[#wins]), tostring(f and f.id),
+                tostring(f and f.frame), tostring(M.frameNo), took and 'its own back' or (closed and 'closed' or 'nothing closed'));
+        end
         if not M.wants() then M.away(); end
     end
     -- L1 / R1 let go with nothing else pressed meanwhile (LB + R3 is the pad's cursor): the window's tabs

@@ -1,7 +1,9 @@
 --[[
 * XIHQ - the area map (M) in FFXIV's manner: the zone's map in its own window, north up, with you, your
 * party and alliance wherever they are in the zone, and markers you place (shown on the minimap too). Any
-* other area's maps can be looked at too.
+* other area's maps can be looked at too. Home Points show as crystals (lib/homepoints; "Home Points" on the menu).
+* Wide Scan's list and what is tracked show on your own map
+* (modules/ui/widescan, as on the minimap).
 *
 * Drag: move the map.  Wheel or the rail: zoom.  Right-click: place or remove markers.  As XIV's: its frame,
 * a strip on top (a smaller / bigger map, close), buttons down the left (back to you, zoom out, who to show,
@@ -31,7 +33,7 @@ M.OTHER = -1;                -- the region of areas in none
 M.ELSEWHERE = 'Elsewhere';
 M.OTHER_HEAD = 'Other';      -- the region list's heading for regions on no continent
 
-M.KINDS = { party = true, alliance = true };   -- who is shown here (of the minimap's kinds)
+M.KINDS = { party = true, alliance = true, scan = true };   -- who is shown here (of the minimap's kinds)
 
 local function zoneName(id)
     local ok, n = pcall(mini.zoneName, id);
@@ -173,6 +175,13 @@ local function menuItems(row, at, near)
             end };
         end
     end
+    items[#items + 1] = { (m.show.homepoints ~= false and '[x] ' or '[  ] ') .. 'Home Points', function ()
+        m.show.homepoints = m.show.homepoints == false;
+        changed();
+        W.openMenu('Map', menuItems(row, at, near));
+        if M.menuAt then W.menu.x, W.menu.y = M.menuAt[1], M.menuAt[2]; end
+    end };
+    items[#items + 1] = { 'Open Wide Scan', function () require('modules.ui.windows.widescan').open(); end };
     return items;
 end
 M.menuItems = menuItems;
@@ -638,6 +647,83 @@ local function drawOut(win, me)
 end
 M.drawOut = drawOut;
 
+-- Home Points: by zone, each with the map it is drawn on (worked out once)
+local hpByZone = {};
+---A zone's Home Points: { { n, x, y, map } }, the map each is on (the first of the zone's maps it is inside).
+function M.homePoints(zone)
+    local list = hpByZone[zone];
+    if list then return list; end
+    list = {};
+    local okH, hps = pcall(require, 'lib.homepoints');
+    local floors = M.floors(zone);
+    for _, h in pairs(okH and hps.LIST or {}) do
+        if h.zone == zone then
+            local on = floors[1];
+            for _, r in ipairs(floors) do
+                local mx, my = maps.toMap(r, h.x, h.y);
+                if mx >= 0 and mx <= maps.MAP_SIZE and my >= 0 and my <= maps.MAP_SIZE then on = r; break; end
+            end
+            list[#list + 1] = { n = h.n, x = h.x, y = h.y, map = on and on.map or 0 };
+        end
+    end
+    table.sort(list, function (a, b) return a.n < b.n; end);
+    if #floors > 0 then hpByZone[zone] = list; end   -- (kept once the maps could be read)
+    return list;
+end
+
+local HP_TOP, HP_LOW, HP_EDGE = { 0.55, 0.85, 1.00 }, { 0.30, 0.62, 0.95 }, { 0.05, 0.10, 0.20 };
+local TA, TB, TC = { 0, 0 }, { 0, 0 }, { 0, 0 };   -- (ImGui copies them: the same three every crystal)
+local function tri(dl, ax, ay, bx, by, cx, cy, col)
+    TA[1], TA[2], TB[1], TB[2], TC[1], TC[2] = ax, ay, bx, by, cx, cy;
+    dl:AddTriangleFilled(TA, TB, TC, col);
+end
+---A Home Point's crystal at x, y: a dark edge, a light top, a deeper bottom.
+function M.crystal(dl, x, y, s)
+    local w, h, e = 5 * s, 8 * s, 1.5 * s;
+    local edge = theme.u32(HP_EDGE, 0.85);
+    tri(dl, x, y - h - e, x + w + e, y, x - w - e, y, edge);
+    tri(dl, x - w - e, y, x + w + e, y, x, y + h + e, edge);
+    tri(dl, x, y - h, x + w, y, x - w, y, theme.u32(HP_TOP));
+    tri(dl, x - w, y, x + w, y, x, y + h, theme.u32(HP_LOW));
+end
+
+---Wide Scan's dots on the area map; the nearest under the mouse ({ d, dd, scan }) or nil. at(x, y): on screen.
+function M.scanOn(dl, s, inside, at, hover, mx, my)
+    local ws = require('modules.ui.widescan');
+    local win = package.loaded['modules.ui.windows.widescan'];
+    local open = win and win.isOpen() or false;
+    local pick = open and win.V.pick or nil;
+    local near;
+    local function hovered(d, dx, dy)
+        if not hover then return; end
+        local dd = (dx - mx) ^ 2 + (dy - my) ^ 2;
+        if dd < (9 * s) ^ 2 and (not near or dd < near.dd) then near = { d = d, dd = dd, scan = true }; end
+    end
+    if ws.fresh(open) then
+        for _, e in pairs(ws.list) do
+            if e.x then
+                local dx, dy = at(e.x, e.y);
+                if inside(dx, dy, 3 * s) then
+                    dl:AddCircleFilled({ dx, dy }, 4.6 * s, theme.u32({ 0, 0, 0 }, 0.75), 12);
+                    dl:AddCircleFilled({ dx, dy }, 3.4 * s, theme.u32(ws.COL[e.kind]), 12);
+                    if e.index == pick then dl:AddCircle({ dx, dy }, 8 * s, theme.u32({ 1, 1, 1 }, 0.95), 16, 2 * s); end
+                    hovered(e, dx, dy);
+                end
+            end
+        end
+    end
+    local t = ws.track;
+    if t and t.x then
+        local dx, dy = at(t.x, t.y);
+        if inside(dx, dy, 3 * s) then
+            dl:AddCircleFilled({ dx, dy }, 4.6 * s, theme.u32(ws.COL[t.kind] or ws.TRACK_COL), 12);
+            dl:AddCircle({ dx, dy }, 10 * s, theme.u32(ws.TRACK_COL), 18, 2.4 * s);
+            hovered(t, dx, dy);
+        end
+    end
+    return near;
+end
+
 function M.draw(win)
     local s = win.s;
     local dl = imgui.GetWindowDrawList();
@@ -834,6 +920,23 @@ function M.draw(win)
 
     -- your party and alliance, wherever they are in the zone, and you (only on the map you're on)
     local near;
+    -- Home Points on the map being looked at: a crystal each, "Home Point #n" under the mouse
+    if row and m.show.homepoints ~= false then
+        for _, h in ipairs(M.homePoints(row.zone)) do
+            if h.map == row.map then
+                local hx, hy = toScreen(maps.toMap(row, h.x, h.y));
+                if inside(hx, hy, 6 * s) then
+                    M.crystal(dl, hx, hy, s);
+                    if hover then
+                        local dd = (hx - mx) ^ 2 + (hy - my) ^ 2;
+                        if dd < (10 * s) ^ 2 and (not near or dd < near.dd) then
+                            near = { d = { name = 'Home Point #' .. h.n }, dd = dd, what = 'Home Point' };
+                        end
+                    end
+                end
+            end
+        end
+    end
     if onMine then
         if not V.partyAt or t - V.partyAt > 0.2 then
             V.partyAt = t;
@@ -851,6 +954,11 @@ function M.draw(win)
                     if dd < (10 * s) ^ 2 and (not near or dd < near.dd) then near = { d = d, dd = dd }; end
                 end
             end
+        end
+        -- Wide Scan: the list (while fresh), the one picked ringed white, the one tracked ringed gold
+        if m.show.scan then
+            local hit = M.scanOn(dl, s, inside, function (x, y) return toScreen(maps.toMap(row, x, y)); end, hover, mx, my);
+            if hit and (not near or hit.dd < near.dd) then near = hit; end
         end
         -- you: the camera's cone and your arrow (north is up here)
         local px, py = toScreen(meX, meY);
@@ -921,7 +1029,10 @@ function M.draw(win)
 
     if near then
         local kind = mini.byKey[near.d.kind];
-        W.tip({ { near.d.name or '?', theme.C.title, 14 }, { kind and kind.label or '', theme.C.dim, 12 } });
+        local ws = require('modules.ui.widescan');
+        local what = near.what or (near.scan and (ws.LABEL[near.d.kind] or '') or (kind and kind.label or ''));
+        if near.scan and near.d.kind == 'enemies' and (near.d.level or 0) > 0 then what = what .. '  Lv ' .. near.d.level; end
+        W.tip({ { near.d.name or '?', theme.C.title, 14 }, { what, theme.C.dim, 12 } });
     end
     if zoomedOut then M.zoomOut(); end
 end

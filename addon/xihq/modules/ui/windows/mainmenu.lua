@@ -79,6 +79,7 @@ M.BUTTONS = {
     } },
     { id = 'travel', label = 'Travel', cat = 4, icon = 7, glyph = 'map', entries = {
         { label = 'Map', key = 'win_map', win = 'areamap' },
+        { label = 'Wide Scan', win = 'widescan' },
     } },
     { id = 'party', label = 'Party', cat = 5, icon = 17, glyph = 'members', entries = {
         { label = 'Party Members', act = membersTab(1) },

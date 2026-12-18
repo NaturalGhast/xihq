@@ -35,13 +35,13 @@ typedef struct { long x; long y; } xihq_point;
 typedef struct { long left; long top; long right; long bottom; } xihq_rect;
 typedef struct { uint32_t cbSize; xihq_rect rcMonitor; xihq_rect rcWork; uint32_t dwFlags; } xihq_monitorinfo;
 typedef struct { uint32_t type; long dx; long dy; uint32_t mouseData; uint32_t dwFlags; uint32_t time; uintptr_t dwExtraInfo; } xihq_input;
-int GetCursorPos(xihq_point* p);
+int __stdcall xihq_cam_GetCursorPos(xihq_point* p) __asm__("GetCursorPos");
 int SetCursorPos(int x, int y);
 int SetPhysicalCursorPos(int x, int y);
-uint32_t SendInput(uint32_t count, xihq_input* inputs, int size);
+uint32_t __stdcall xihq_cam_SendInput(uint32_t count, xihq_input* inputs, int size) __asm__("SendInput");
 int GetSystemMetrics(int index);
 void* MonitorFromPoint(xihq_point pt, uint32_t flags);
-int GetMonitorInfoA(void* monitor, xihq_monitorinfo* info);
+int __stdcall xihq_cam_GetMonitorInfoA(void* monitor, xihq_monitorinfo* info) __asm__("GetMonitorInfoA");
 int ShowCursor(int show);
 short GetAsyncKeyState(int vKey);
 uint32_t GetTickCount(void);
@@ -362,7 +362,7 @@ end
 M.sys = {
     cursorPos = function ()
         local p = ffi.new('xihq_point');
-        ffi.C.GetCursorPos(p);
+        ffi.C.xihq_cam_GetCursorPos(p);
         return tonumber(p.x), tonumber(p.y);
     end,
     -- The ways of moving the cursor, tried in this order until one works. SendInput first: in game it is the one
@@ -377,7 +377,7 @@ M.sys = {
             i.dx = math.floor((x - vx) * 65535 / math.max(vw - 1, 1) + 0.5);
             i.dy = math.floor((y - vy) * 65535 / math.max(vh - 1, 1) + 0.5);
             i.dwFlags = 0x0001 + 0x8000 + 0x4000;   -- MOVE | ABSOLUTE | VIRTUALDESK
-            if ffi.C.SendInput(1, i, ffi.sizeof('xihq_input')) ~= 1 then return ffi.C.GetLastError(); end
+            if ffi.C.xihq_cam_SendInput(1, i, ffi.sizeof('xihq_input')) ~= 1 then return ffi.C.GetLastError(); end
         end },
         { name = 'SetCursorPos', fn = function (x, y)
             if ffi.C.SetCursorPos(x, y) == 0 then return ffi.C.GetLastError(); end
@@ -391,7 +391,7 @@ M.sys = {
         local pt = ffi.new('xihq_point'); pt.x, pt.y = x, y;
         local mon = ffi.C.MonitorFromPoint(pt, 2);   -- MONITOR_DEFAULTTONEAREST
         local mi = ffi.new('xihq_monitorinfo'); mi.cbSize = ffi.sizeof('xihq_monitorinfo');
-        if mon == nil or ffi.C.GetMonitorInfoA(mon, mi) == 0 then return x, y, 200; end
+        if mon == nil or ffi.C.xihq_cam_GetMonitorInfoA(mon, mi) == 0 then return x, y, 200; end
         local r = mi.rcMonitor;
         local w, h = tonumber(r.right - r.left), tonumber(r.bottom - r.top);
         return tonumber(r.left) + math.floor(w / 2), tonumber(r.top) + math.floor(h / 2), math.floor(math.min(w, h) / 4);
@@ -1135,9 +1135,10 @@ function M.setCamgame(on)
 end
 
 ---camgame: hands the routine the camera for this frame. True when that is all (the game's answer is drawn); false to
----write the camera as camnative does (the routine didn't reach its wall test last frame: locked on, or another camera
----of the game's; or the game's look-at raised by the camera height setting, which XIHQ can't put in without stopping
----the game's own look-at following the character).
+---write the camera as camnative does (the routine didn't reach either wall test last frame: another camera of the
+---game's, or its lock path not hooked (modules/camera/place: locked on, the camera goes through that path's own);
+---or the game's look-at raised by the camera height setting, which XIHQ can't put in without stopping the game's own
+---look-at following the character).
 ---With the game's look-at as the pivot (the default), the look-at stays the game's: it follows the head inside the
 ---routine, after XIHQ read it, and the camera goes the way XIHQ wants from it (place.set's fromGame).
 local function placeCamera(phase, addr, cam, focal, ours, raised)

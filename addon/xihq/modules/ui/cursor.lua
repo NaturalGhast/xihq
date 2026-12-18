@@ -160,8 +160,7 @@ M.sys = {
         local gs = require('lib.gamestate');
         if not gs.loggedIn() then return 'not in the world'; end
         if gs.event() then return 'event'; end
-        local menu = gs.menu();
-        if not gs.noMenu(menu) or menu == 'playermo' then return 'game menu'; end   -- (its command menu counts)
+        if M.gameMenuUp(gs) then return 'game menu'; end
         local okC, cam = pcall(require, 'modules.camera.init');
         if okC and ((cam.lookActive and cam.lookActive()) or (cam.L and cam.L.looking)) then return 'looking'; end
         return nil;   -- (a button held: M.buttonBusy)
@@ -255,6 +254,26 @@ M.reshows, M.yieldUntil = {}, nil;
 -- the game shows its cursor on a press and a release, and the camera's look shows it as it ends; a few clicks or
 -- drags gave way to the game's finger for 30 s.
 M.CLICK_QUIET, M.buttonAt = 0.5, nil;
+
+---Whether a game menu is up that has the cursor (the game's own then). Its command menu counts (shown in classic
+---mode, or up for a moment before XIHQ closes it), but not its fight form: the game keeps that up all the fight
+---(as you engage, however you engaged: the right-click menu's Attack, /attack, a pad, a hotbar), hidden and left
+---be (modules/ui/cmdmenu), and the game's cursor showed all the fight long in place of XIHQ's (the user, in game).
+---The same rule as Esc's (lib/gamestate openPiece). gs: lib/gamestate.
+function M.gameMenuUp(gs)
+    local menu = gs.menu();
+    if menu == 'playermo' then
+        -- (XIHQ off, classic mode: the game's menu, shown, is the game's)
+        local okC, cm = pcall(require, 'modules.ui.cmdmenu');
+        local okO, on = false, false;
+        if okC and type(cm) == 'table' and cm.sys then okO, on = pcall(cm.sys.on); end
+        if not (okO and on == true) then return true; end
+        local okE, engaged = pcall(gs.engaged);
+        local okL, leftBe = pcall(gs.cmdmenuLeftBe);
+        return not ((okE and engaged == true) or (okL and leftBe == true));
+    end
+    return not gs.noMenu(menu);
+end
 
 ---Whether the cursor may be `to`'s now (and it is, then): see M.owner. steady: only once asked for M.STEADY, calm
 ---or not.
