@@ -9,11 +9,13 @@
 * as atom0s's stepdialog does, or with an Enter tap). The game's arrow and its event menus are not drawn
 * meanwhile (lib/nativehide). Every NPC line of the event is the box's: the game's window never shows
 * mid-event (its earlier lines would be blank). The line's timing codes go to the game with the wait (7F 34 n
-* closes it after n seconds, 7F 35 n / 7F 36 n pause), so it keeps its own time; a line with a code XIHQ
-* doesn't know goes to the game as it came, words and all, unseen (its windows aren't drawn).
+* closes it after n seconds, 7F 38 lo hi after longer, 7F 35 n / 7F 36 n pause), so it keeps its own time; a
+* line with a code XIHQ doesn't know goes to the game as it came, words and all, unseen (its windows aren't
+* drawn).
 --]]
 
 local imgui     = require('imgui');
+local textcodes = require('lib.textcodes');
 local theme     = require('modules.ui.theme');
 local W         = require('modules.ui.widgets');
 local gamestate = require('lib.gamestate');
@@ -62,10 +64,12 @@ function M.enabled()
     return M.S ~= nil and M.S.enabled ~= false and M.S.talk ~= false;
 end
 
--- Text-box codes XIHQ knows, and how many bytes follow each: 7F 31 waits for Enter; 7F 34 n closes the line
--- by itself after n seconds; 7F 35 n and 7F 36 n pause n seconds (36 mid-line, as "Is it true?..." does).
-M.CODE_ARGS = { [0x31] = 0, [0x34] = 1, [0x35] = 1, [0x36] = 1 };
-local TIMING = { [0x34] = true, [0x35] = true, [0x36] = true };
+-- Text-box codes the box acts on, and how many bytes follow each (lib/textcodes has every code's): 7F 31 waits
+-- for Enter; 7F 34 n closes the line
+-- by itself after n seconds; 7F 35 n and 7F 36 n pause n seconds (36 mid-line, as "Is it true?..." does);
+-- 7F 38 lo hi closes it after a longer time (newer cutscenes: Iroha's farewell in Rhapsodies).
+M.CODE_ARGS = { [0x31] = 0, [0x34] = 1, [0x35] = 1, [0x36] = 1, [0x38] = 2 };
+local TIMING = { [0x34] = true, [0x35] = true, [0x36] = true, [0x38] = true };
 
 ---The text-box codes in a line (7F nn), as a list of the nn bytes; and the timing ones (7F 34 / 35 / 36 with
 ---their byte), in order, as the game gets them.
@@ -77,9 +81,11 @@ function M.codes(raw)
         if b == 0x7F and i < n then
             local c = raw:byte(i + 1);
             out[#out + 1] = c;
-            local args = M.CODE_ARGS[c] or 0;
+            local args = textcodes.len7F(c) - 2;   -- every code's own bytes, known to the box or not
             if TIMING[c] then timing[#timing + 1] = raw:sub(i, i + 1 + args); end
             i = i + 2 + args;
+        elseif (b == 0x02 or b == 0x03) and i < n then
+            i = i + textcodes.len(raw, i);   -- a narration box's place: its two bytes are no codes
         elseif ((b >= 0x81 and b <= 0x9F) or (b >= 0xE0 and b <= 0xFC)) and i < n then
             i = i + 2;   -- a Shift-JIS pair: its second byte is never a code
         else
@@ -114,6 +120,16 @@ function M.text_in(e, hidden)
     local waits, other = false, nil;
     for _, c in ipairs(codes) do
         if c == 0x31 then waits = true; elseif not M.CODE_ARGS[c] then other = other or c; end
+    end
+    -- An add-on before XIHQ took the wait out (enternity: lines that go on by themselves): the game gets
+    -- the line as that add-on left it, and the box doesn't wait either; putting the wait back undid it.
+    if waits and e.message_modified and e.message_modified ~= raw then
+        local still = false;
+        for _, c in ipairs((M.codes(e.message_modified))) do if c == 0x31 then still = true; end end
+        if not still then
+            waits = false;
+            debug.log('talk: mode %d: another add-on took the wait out: the line goes on by itself', mode);
+        end
     end
     if debug.on then debug.log('talk: raw %s', M.hex(raw)); end
     local name, runs, text = M.clean(raw);

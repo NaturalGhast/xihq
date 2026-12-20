@@ -319,10 +319,14 @@ end
 local IA, IB, IUA, IUB = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 local QA, QB, QC, QD = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
 local QUA, QUB, QUC, QUD = { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 };
+-- (Ashita's draw list makes a function each time a method is looked up on it: AddImage is looked up once a
+-- list, not once a picture. A window hands the same list to all it draws.)
+local imDl, imAdd;
 local function image(dl, ptr, x0, y0, x1, y1, u0, v0, u1, v1, col)
     IA[1], IA[2], IB[1], IB[2] = x0, y0, x1, y1;
     IUA[1], IUA[2], IUB[1], IUB[2] = u0, v0, u1, v1;
-    dl:AddImage(ptr, IA, IB, IUA, IUB, col);
+    if dl ~= imDl then imDl, imAdd = dl, dl.AddImage; end
+    imAdd(dl, ptr, IA, IB, IUA, IUB, col);
 end
 
 function M.piece(dl, ref, x0, y0, x1, y1, col, index, flip)
@@ -390,18 +394,22 @@ end
 ---Draws one piece as a 3x3 frame of itself: the outer edge (a fraction of the piece, 0..0.5) keeps its
 ---size, e px on screen, and the middle stretches (a soft shadow made bigger keeps its soft edge).
 ---fromRow: 2 leaves the top row out (a frame drawn again over what's inside it, its header kept).
+local SX, SY, SU, SV = { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 };
 function M.soft(dl, ref, x0, y0, x1, y1, edge, e, col, fromRow)
     local tex, u0, v0, u1, v1 = piece(ref);
     if not tex then return false; end
     e = math.min(e, (x1 - x0) / 2, (y1 - y0) / 2);
     local du, dv = (u1 - u0) * edge, (v1 - v0) * edge;
-    local xs, us = { x0, x0 + e, x1 - e, x1 }, { u0, u0 + du, u1 - du, u1 };
-    local ys, vs = { y0, y0 + e, y1 - e, y1 }, { v0, v0 + dv, v1 - dv, v1 };
+    local xs, us, ys, vs = SX, SU, SY, SV;
+    xs[1], xs[2], xs[3], xs[4] = x0, x0 + e, x1 - e, x1;
+    us[1], us[2], us[3], us[4] = u0, u0 + du, u1 - du, u1;
+    ys[1], ys[2], ys[3], ys[4] = y0, y0 + e, y1 - e, y1;
+    vs[1], vs[2], vs[3], vs[4] = v0, v0 + dv, v1 - dv, v1;
     col = col or M.white();
     for r = fromRow or 1, 3 do
         for c = 1, 3 do
             if xs[c + 1] > xs[c] and ys[r + 1] > ys[r] then
-                dl:AddImage(tex.ptr, { xs[c], ys[r] }, { xs[c + 1], ys[r + 1] }, { us[c], vs[r] }, { us[c + 1], vs[r + 1] }, col);
+                image(dl, tex.ptr, xs[c], ys[r], xs[c + 1], ys[r + 1], us[c], vs[r], us[c + 1], vs[r + 1], col);
             end
         end
     end
@@ -417,9 +425,9 @@ function M.hpiece(dl, ref, x0, y0, x1, y1, col, index)
     if capPx * 2 > x1 - x0 then capPx = (x1 - x0) / 2; end
     local du = (u1 - u0) * cap / w;
     col = col or M.white();
-    dl:AddImage(tex.ptr, { x0, y0 }, { x0 + capPx, y1 }, { u0, v0 }, { u0 + du, v1 }, col);
-    dl:AddImage(tex.ptr, { x0 + capPx, y0 }, { x1 - capPx, y1 }, { u0 + du, v0 }, { u1 - du, v1 }, col);
-    dl:AddImage(tex.ptr, { x1 - capPx, y0 }, { x1, y1 }, { u1 - du, v0 }, { u1, v1 }, col);
+    image(dl, tex.ptr, x0, y0, x0 + capPx, y1, u0, v0, u0 + du, v1, col);
+    image(dl, tex.ptr, x0 + capPx, y0, x1 - capPx, y1, u0 + du, v0, u1 - du, v1, col);
+    image(dl, tex.ptr, x1 - capPx, y0, x1, y1, u1 - du, v0, u1, v1, col);
     return true;
 end
 
@@ -803,7 +811,7 @@ function M.slot(dl, x0, y0, x1, y1, icon, hover)
     end
     if icon then
         local inset = (x1 - x0) * 0.08;
-        dl:AddImage(icon.ptr, { x0 + inset, y0 + inset }, { x1 - inset, y1 - inset }, { 0, 0 }, { 1, 1 }, 0xFFFFFFFF);
+        image(dl, icon.ptr, x0 + inset, y0 + inset, x1 - inset, y1 - inset, 0, 0, 1, 1, 0xFFFFFFFF);
         if not M.piece(dl, P.slotFrame, x0, y0, x1, y1, 0x66FFFFFF) then
             dl:AddRect({ x0, y0 }, { x1, y1 }, M.u32(M.C.line), 5 * M.s, 0, 1 * M.s);
         end

@@ -107,9 +107,13 @@ M.remove = function (f) return os.remove(f); end
 
 -- ---------------------------------------------------------------- covered
 
----Menu names the modules loaded have (a module's list grows: it's read where it's kept).
+---Menu names the modules loaded have (a module's list grows: it's read where it's kept). Each module's lists
+---are read on their own: one that can't be read (not loaded right) never takes the others' with it.
 local function fromModules(set)
-    local L = package.loaded;
+    local L = setmetatable({}, { __index = function (_, k)
+        local m = package.loaded[k];
+        return type(m) == 'table' and m or nil;   -- (a module that failed to load leaves a marker, not a table)
+    end });
     local function addAll(t) if type(t) == 'table' then for k in pairs(t) do set[k] = true; end end end
     local function add(n) if type(n) == 'string' then set[n] = true; end end
     local gs = L['lib.gamestate'];
@@ -153,6 +157,14 @@ local function fromModules(set)
     local ws = L['modules.ui.widescan'];
     if ws and ws.enabled == false then addAll(ws.NATIVE); end   -- (XIHQ's Wide Scan off: the game's, from its map)
     if ws then addAll(ws.held); end   -- (XIHQ's on: the game's, up anyway, hidden and shut: modules/ui/widescan)
+end
+
+---Every menu name XIHQ covers now (STATIC and the loaded modules' lists): for tests/menus_spec.
+function M.coveredSet()
+    local set = {};
+    for k in pairs(M.STATIC) do set[k] = true; end
+    pcall(fromModules, set);
+    return set;
 end
 
 ---Whether XIHQ covers the game menu name.

@@ -361,6 +361,7 @@ local function drawGrid(win)
     -- the dots' colours, once a frame (ImGui's fade read with them); one point kept for every dot
     local cFull, cUsed, cEmpty = theme.u32(FULL), theme.u32(USED), theme.u32(EMPTY, 0.45);
     local P = DOT_AT;
+    local addCircle = dl.AddCircleFilled;   -- (looked up once: in Ashita each lookup makes a function, and a bag has 80 dots)
     for i, b in ipairs(bags) do
         if i > 1 then x = x + M.BAG_GAP * s; end
         local x0 = x;
@@ -376,9 +377,9 @@ local function drawGrid(win)
                 local cy = win.y + math.floor(j / M.COLS) * d + d / 2;
                 P[1], P[2] = cx, cy;
                 if M.lit(b, slot) then
-                    dl:AddCircleFilled(P, r, cLit, 12);
+                    addCircle(dl, P, r, cLit, 12);
                 else
-                    dl:AddCircleFilled(P, r * 0.8, cEmpty, 12);
+                    addCircle(dl, P, r * 0.8, cEmpty, 12);
                 end
             end
         end

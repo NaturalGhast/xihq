@@ -660,6 +660,14 @@ local function initials(name)
 end
 W.glyphInitials = initials;
 
+-- The draw list's methods for a glyph, looked up once a list (a bar draws all its slots on one), not each glyph:
+-- Ashita's draw list makes a function each time a method is looked up on it.
+local glyphDl, glyphFill, glyphRing;
+local function glyphMethods(dl)
+    if dl ~= glyphDl then glyphDl, glyphFill, glyphRing = dl, dl.AddCircleFilled, dl.AddCircle; end
+    return glyphFill, glyphRing;
+end
+
 ---Draws an action as a glyph: a disc in its element's colour (or its kind's) with its initials; or, when the
 ---player set a picture of their own on it (modules/ui/icons), that picture.
 function W.actionGlyph(dl, x0, y0, x1, y1, a)
@@ -676,11 +684,12 @@ function W.actionGlyph(dl, x0, y0, x1, y1, a)
     local dark = DARK[c];
     if not dark then dark = { c[1] * 0.35, c[2] * 0.35, c[3] * 0.35 }; DARK[c] = dark; end
     local cx, cy, r = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.40;
+    local fill, ring = glyphMethods(dl);
     GA[1], GA[2] = cx, cy;
-    dl:AddCircleFilled(GA, r, theme.u32(dark, 0.95), 24);
+    fill(dl, GA, r, theme.u32(dark, 0.95), 24);
     GB[1], GB[2] = cx, cy - r * 0.15;
-    dl:AddCircleFilled(GB, r * 0.82, theme.u32(c, 0.55), 24);
-    dl:AddCircle(GA, r, theme.u32(c, 0.95), 24, 1.5 * s);
+    fill(dl, GB, r * 0.82, theme.u32(c, 0.55), 24);
+    ring(dl, GA, r, theme.u32(c, 0.95), 24, 1.5 * s);
     local name = a.name or '?';
     local init = initials(name);
     local size = math.max(10, (x1 - x0) * 0.42 / s);

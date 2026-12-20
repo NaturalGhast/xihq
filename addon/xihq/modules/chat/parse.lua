@@ -5,11 +5,15 @@
 * Codes handled:
 *   1E nn   colour from table 1 (1E 01 = back to the line's colour)
 *   1F nn   colour from table 2 (a chat mode's colour)
-*   EF 1F..26  element icons; EF 27 / EF 28 the auto-translate braces
+*   EF 1F..26  element icons; EF 27 / EF 28 the auto-translate braces; other EF nn (a mentor's flag) dropped
 *   FD .. FD   an unexpanded auto-translate phrase (6 bytes)
-*   7F nn   text-box control codes (dropped; 7F 34 / 35 / 36 with the byte after them)
+*   7F nn   text-box control codes, dropped with the bytes they take (lib/textcodes: 7F 34 / 35 / 36 n,
+*           7F 38 lo hi as Iroha's farewell in Rhapsodies has, one byte after 7F 80-FF but 85 and 93)
+*   02 x y, 03 x y  a cutscene narration box's place (dropped, with its two bytes)
 *   07, 0A, 0D line breaks
 --]]
+
+local textcodes = require('lib.textcodes');
 
 local M = {};
 
@@ -23,6 +27,8 @@ local function isLead(b)
 end
 
 local identity = function (s) return s; end
+
+-- Text-box codes (7F nn): how many bytes follow each comes from lib/textcodes (the client's own text).
 
 ---Parses a raw line.
 ---@param raw string The message bytes.
@@ -69,7 +75,7 @@ function M.parse(raw, to_utf8)
             flush();
             c1, c2 = nil, nx;
             i = i + 2;
-        elseif b == 0xEF and nx and nx < 0x40 then
+        elseif b == 0xEF and nx then   -- an icon, whatever its byte (a mentor's flag is EF 43): never a character
             if nx == 0x27 then literal('{');
             elseif nx == 0x28 then literal('}');
             elseif elements[nx] then literal('[' .. elements[nx] .. ']'); end
@@ -79,8 +85,8 @@ function M.parse(raw, to_utf8)
             local close = raw:find('\xFD', i + 1, true);
             literal('{?}');
             i = close and close + 1 or n + 1;
-        elseif b == 0x7F then
-            i = i + ((nx == 0x34 or nx == 0x35 or nx == 0x36) and 3 or 2);
+        elseif b == 0x7F or b == 0x02 or b == 0x03 then
+            i = i + textcodes.len(raw, i);
         elseif b == 0x07 or b == 0x0A or b == 0x0D then
             literal('\n');
             i = i + 1;

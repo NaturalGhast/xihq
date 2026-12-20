@@ -213,6 +213,14 @@ end
 
 -- (ImGui reads the corners as each image is added: the same two tables serve every glyph)
 local P0, P1 = { 0, 0 }, { 0, 0 };
+
+-- Ashita's draw list hands out a new function each time a method is looked up on it: AddImage is looked up once
+-- a list (a window draws all its text on one), not once a text.
+local addDl, addFn;
+local function addImageOf(dl)
+    if dl ~= addDl then addDl, addFn = dl, dl.AddImage; end
+    return addFn;
+end
 local floor = math.floor;
 
 -- Each glyph sheet's texture, asked of gfx once a frame (memwatch.frameAt, set as each frame starts), not for
@@ -259,9 +267,9 @@ function M.draw(dl, x, y, text, col, px, faceName)
     local top = y + l.h * BASE - l.font.ascent * l.k;
     local q = quads(l);
     local at = frameNow();
-    -- The draw list's method fetched once a text, not once a glyph: Ashita's draw list hands out a new function
+    -- The draw list's method fetched once a list, not once a glyph: Ashita's draw list hands out a new function
     -- each time a method is looked up on it (some 50 bytes made a glyph: most of the chat log's 112 KB a frame).
-    local addImage = dl.AddImage;
+    local addImage = addImageOf(dl);
     for i = 1, #q do
         local g = q[i];
         local tex = sheetFor(g[1], at);
@@ -584,7 +592,7 @@ function M.drawShadowed(dl, x, y, text, col, px, faceName, o, ratio)
     p.used, p.usedAt = now, M.sys.clock();
     Q0[1], Q0[2] = ix + e.dx, iy + e.dy;
     Q1[1], Q1[2] = Q0[1] + e.w, Q0[2] + e.h;
-    dl:AddImage(p.tex.ptr, Q0, Q1, e.uv0, e.uv1, col);
+    addImageOf(dl)(dl, p.tex.ptr, Q0, Q1, e.uv0, e.uv1, col);
     return true;
 end
 

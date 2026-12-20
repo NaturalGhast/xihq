@@ -199,11 +199,17 @@ function M.gameDir()
     return ok and dir or nil;
 end
 
+-- Where the file is: an overlay's copy first, as the game reads it (seam for tests).
+M.at = function (dir, rel)
+    local ok, p = pcall(function () return require('lib.datpath').at(dir, rel); end);
+    return ok and p or (dir .. rel);
+end
+
 ---Reads and parses the game's file (nil and why when it can't).
 function M.load(toUtf8, clean, resolve, dir)
     dir = dir or M.gameDir();
     if not dir then return nil, 'game folder not found'; end
-    local f = io.open(dir .. M.FILE, 'rb');
+    local f = io.open(M.at(dir, M.FILE), 'rb');
     if not f then return nil, 'no ' .. M.FILE; end
     local s = f:read('*a');
     f:close();

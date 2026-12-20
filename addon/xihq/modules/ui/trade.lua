@@ -84,9 +84,7 @@ end
 function M.send(npc)
     local t, why = M.packet(npc);
     if not t then return false, why; end
-    local ok, pm = pcall(function () return AshitaCore:GetPacketManager(); end);
-    if not ok or not pm then return false, 'No packet manager.'; end
-    local sent = pcall(pm.AddOutgoingPacket, pm, 0x36, t);
+    local sent = require('modules.ui.pkt').send(0x36, t, 'trade to ' .. tostring(npc.name));
     local parts = {};
     for k = 1, #t do parts[k] = ('%02X'):format(t[k]); end
     debug.log('trade: to %s (%d/%d) %s: %s', tostring(npc.name), npc.serverId, npc.index, sent and 'sent' or 'FAILED',

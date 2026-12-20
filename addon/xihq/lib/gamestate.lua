@@ -122,17 +122,39 @@ function M.interfaceHidden()
     return p ~= 0 and ashita.memory.read_uint8(p + 0xB4) == 1;
 end
 
----True while a character is in the world (the party has you), whatever the connection.
-function M.inWorld()
+-- Within one of XIHQ's frames (xihq.lua: frameBegin before it draws, frameEnd after) the game can't move on, so
+-- inWorld and loggedIn are read once and kept till the frame ends: some 13 asks a frame, each a few of Ashita's
+-- calls (each lookup on its objects makes a function: ~0.5 KB, ~0.012 ms an ask). Outside a frame (keys, the mouse,
+-- packets) they are read every time, as before.
+local inFrame, keptWorld, keptLogged = false, nil, nil;
+function M.frameBegin() inFrame, keptWorld, keptLogged = true, nil, nil; end
+function M.frameEnd() inFrame, keptWorld, keptLogged = false, nil, nil; end
+
+local function readWorld()
     local party = AshitaCore:GetMemoryManager():GetParty();
     return party ~= nil and party:GetMemberTargetIndex(0) ~= 0;
 end
 
+---True while a character is in the world (the party has you), whatever the connection.
+function M.inWorld()
+    if not inFrame then return readWorld(); end
+    if keptWorld == nil then keptWorld = readWorld(); end
+    return keptWorld;
+end
+
+local function sessionActive() return require('lib.session').active(); end
+
+local function readLogged()
+    if not M.inWorld() then return false; end
+    local ok, on = pcall(sessionActive);
+    return not ok or on == true;
+end
+
 ---True once a character is in the world, in a game session (lib/session: logged in, the server talking).
 function M.loggedIn()
-    if not M.inWorld() then return false; end
-    local ok, on = pcall(function () return require('lib.session').active(); end);
-    return not ok or on == true;
+    if not inFrame then return readLogged(); end
+    if keptLogged == nil then keptLogged = readLogged(); end
+    return keptLogged;
 end
 
 ---The current character's name ('' when none).

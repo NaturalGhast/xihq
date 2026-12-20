@@ -36,6 +36,12 @@ M.LIST = {
     { kind = 'addon',  name = 'tcrossbar',      label = 'tCrossBar',      why = 'hotbars and their keys' },
     -- holds the camera's distance (XIHQ's zoom stopped at its 8 yalms on retail, 2026-12-09) and moves the camera too
     { kind = 'addon',  name = 'xicamera',       label = 'XICamera',       why = 'camera distance and zoom' },
+    -- XICamera's core under another name (its xicamera_core.lua): the same patched distance limits
+    { kind = 'addon',  name = 'vanacam',        label = 'vanacam',        why = 'camera distance and zoom' },
+    -- its own chat window: hides every line from the game's log (e.blocked), so XIHQ's chat saw none; only while
+    -- XIHQ's chat window is on
+    { kind = 'addon',  name = 'fancychat',      label = 'FancyChat',      why = "a second chat window; XIHQ's got no lines",
+      when = function (s) local c = s and rawget(s, 'chat'); return c == nil or c.enabled ~= false; end },
     { kind = 'plugin', name = 'minimap',        label = 'Minimap',        why = 'a second minimap' },
     { kind = 'addon',  name = 'minimapmon',     label = 'minimapmon',     why = 'shows and hides the Minimap plugin' },
     -- hides every add-on's drawing once the server says you're in an event (~0.4 s in): XIHQ's dialogue box went

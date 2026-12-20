@@ -1040,8 +1040,11 @@ end
 ---Screen points round a circle on the ground: { { ix, iy, ox, oy, depth } per step } for the inner (r) and
 ---outer (r2) edge, nil where one falls behind the camera. project: targeting.project. zf: the ground's height
 ---at an angle (M.ground; nil: flat at z).
-function M.circle(cam, project, x, y, z, r, r2, n, turn, zf)
-    local pts = {};
+---pool (optional): a table kept by the caller, its points written again (no tables made); the result is only good
+---until the next call with the same pool.
+function M.circle(cam, project, x, y, z, r, r2, n, turn, zf, pool)
+    local pts, keep = pool and pool.pts or {}, pool and pool.q;
+    if pool and not keep then keep = {}; pool.q, pool.pts = keep, pts; end
     for k = 0, n do
         local a = turn + k / n * 2 * math.pi;
         local c, s = math.cos(a), math.sin(a);
@@ -1051,10 +1054,24 @@ function M.circle(cam, project, x, y, z, r, r2, n, turn, zf)
         -- (only real numbers: a NaN can come back from the game as another Lua value)
         local okP = type(ix) == 'number' and type(iy) == 'number' and type(ox) == 'number' and type(oy) == 'number'
             and ix == ix and iy == iy and ox == ox and oy == oy;
-        pts[k] = okP and { ix, iy, ox, oy, type(iw) == 'number' and iw == iw and iw or nil } or false;
+        local w = type(iw) == 'number' and iw == iw and iw or nil;
+        if not okP then pts[k] = false;
+        elseif keep then
+            local q = keep[k];
+            if not q then q = {}; keep[k] = q; end
+            q[1], q[2], q[3], q[4], q[5] = ix, iy, ox, oy, w;
+            pts[k] = q;
+        else pts[k] = { ix, iy, ox, oy, w }; end
     end
     return pts;
 end
+
+-- Points kept for the rings over the screen (each written again a frame; ImGui takes the numbers at once).
+local RING_A, RING_B = {}, {};
+local V1, V2, V3, V4 = {}, {}, {}, {};
+local U1, U2, U3, U4 = { 0, 0.45 }, { 1, 0.45 }, { 1, 0.55 }, { 0, 0.55 };   -- along a band: its middle
+local UV00, UV10, UV11, UV01 = { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 };
+local function v2(v, x, y) v[1], v[2] = x, y; return v; end
 
 ---Whether step k of n is in one of the arcs (not a gap).
 function M.inArc(k, n)
@@ -1092,8 +1109,8 @@ function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers, zf, see
     local n = M.RING_N;
     local turn = t * M.SPIN;
     local band = math.max(0.12, r * 0.13);
-    local p = M.circle(cam, project, x, y, z, r, r + band, n, turn, zf);
-    local glow = M.circle(cam, project, x, y, z, r - band * 0.6, r + band * 2.2, n, turn, zf);
+    local p = M.circle(cam, project, x, y, z, r, r + band, n, turn, zf, RING_A);
+    local glow = M.circle(cam, project, x, y, z, r - band * 0.6, r + band * 2.2, n, turn, zf, RING_B);
     covers = reaching(glow, n, covers);
     local lit = mix(tint, WHITE, 0.55);
     local pa = a * (pulse and (0.82 + 0.18 * math.sin(t * 3.2)) or 1);
@@ -1106,7 +1123,8 @@ function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers, zf, see
             v = M.shows(mx, my, md, covers) * (seen and seen(turn + (k + 0.5) / n * 2 * math.pi) or 1);
         end
         if v > 0.02 then
-            dl:AddQuadFilled({ g0[1], g0[2] }, { g0[3], g0[4] }, { g1[3], g1[4] }, { g1[1], g1[2] }, col(tint, 0.13 * pa * v));
+            dl:AddQuadFilled(v2(V1, g0[1], g0[2]), v2(V2, g0[3], g0[4]), v2(V3, g1[3], g1[4]), v2(V4, g1[1], g1[2]),
+                col(tint, 0.13 * pa * v));
         end
     end
     for k = 0, n - 1 do
@@ -1117,8 +1135,9 @@ function M.ring(dl, cam, project, x, y, z, r, tint, a, t, pulse, covers, zf, see
             v = M.shows(mx, my, md, covers) * (seen and seen(turn + (k + 0.5) / n * 2 * math.pi) or 1);
         end
         if v > 0.02 then
-            dl:AddQuadFilled({ q0[1], q0[2] }, { q0[3], q0[4] }, { q1[3], q1[4] }, { q1[1], q1[2] }, col(tint, 0.55 * pa * v));
-            dl:AddLine({ q0[1], q0[2] }, { q1[1], q1[2] }, col(lit, 0.95 * pa * v), 2 * theme.s);
+            dl:AddQuadFilled(v2(V1, q0[1], q0[2]), v2(V2, q0[3], q0[4]), v2(V3, q1[3], q1[4]), v2(V4, q1[1], q1[2]),
+                col(tint, 0.55 * pa * v));
+            dl:AddLine(v2(V1, q0[1], q0[2]), v2(V2, q1[1], q1[2]), col(lit, 0.95 * pa * v), 2 * theme.s);
         end
     end
 end
@@ -1222,18 +1241,16 @@ end
 ---yalms from its middle to each side. Hidden as the ring is (covers).
 local function decal(dl, tex, cam, project, cx, cy, z, ux, uy, vx, vy, hs, c, alpha, covers)
     if alpha <= 0.02 then return; end
-    local function at(fu, fv)   -- fu, fv: -1..1 from the middle (fv 1: the top)
-        return project(cam, cx + (ux * fu + vx * fv) * hs, z, cy + (uy * fu + vy * fv) * hs);
-    end
-    local ax, ay = at(-1, 1);
-    local bx, by = at(1, 1);
-    local qx, qy = at(1, -1);
-    local dx, dy = at(-1, -1);
+    -- (corners fu, fv: -1..1 from the middle, fv 1 the top)
+    local ax, ay = project(cam, cx + (ux * -1 + vx * 1) * hs, z, cy + (uy * -1 + vy * 1) * hs);
+    local bx, by = project(cam, cx + (ux * 1 + vx * 1) * hs, z, cy + (uy * 1 + vy * 1) * hs);
+    local qx, qy = project(cam, cx + (ux * 1 + vx * -1) * hs, z, cy + (uy * 1 + vy * -1) * hs);
+    local dx, dy = project(cam, cx + (ux * -1 + vx * -1) * hs, z, cy + (uy * -1 + vy * -1) * hs);
     local mx, my, mw = project(cam, cx, z, cy);
     if not (ax and bx and qx and dx and mx) then return; end
     local v = M.shows(mx, my, mw, covers);
     if v <= 0.02 then return; end
-    dl:AddImageQuad(tex.ptr, { ax, ay }, { bx, by }, { qx, qy }, { dx, dy }, { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 },
+    dl:AddImageQuad(tex.ptr, v2(V1, ax, ay), v2(V2, bx, by), v2(V3, qx, qy), v2(V4, dx, dy), UV00, UV10, UV11, UV01,
         col(c, alpha * v));
 end
 
@@ -1246,8 +1263,8 @@ function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf, seen)
     local face = M.facing(e);
     local open = enemy and face ~= nil;
     local bw = math.max(0.22, r * 0.24);
-    local lines = M.circle(cam, project, e.x, e.y, e.z, r - bw / 2, r + bw / 2, n, face or 0, zf);
-    local soft = glow and M.circle(cam, project, e.x, e.y, e.z, r - bw * 1.4, r + bw * 1.4, n, face or 0, zf);
+    local lines = M.circle(cam, project, e.x, e.y, e.z, r - bw / 2, r + bw / 2, n, face or 0, zf, RING_A);
+    local soft = glow and M.circle(cam, project, e.x, e.y, e.z, r - bw * 1.4, r + bw * 1.4, n, face or 0, zf, RING_B);
     covers = reaching(soft or lines, n, covers);
     local lit = mix(tint, WHITE, 0.45);
     local lo, hi = math.floor(n * (0.5 - M.REAR / 2)), math.ceil(n * (0.5 + M.REAR / 2));
@@ -1259,8 +1276,8 @@ function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf, seen)
                     * (seen and seen((face or 0) + (k + 0.5) / n * 2 * math.pi) or 1);
                 if v > 0.02 then
                     -- across the band: the strip's width; along it, only the strip's middle (its ends are capped)
-                    dl:AddImageQuad(tex.ptr, { q0[1], q0[2] }, { q0[3], q0[4] }, { q1[3], q1[4] }, { q1[1], q1[2] },
-                        { 0, 0.45 }, { 1, 0.45 }, { 1, 0.55 }, { 0, 0.55 }, col(c, alpha * v));
+                    dl:AddImageQuad(tex.ptr, v2(V1, q0[1], q0[2]), v2(V2, q0[3], q0[4]), v2(V3, q1[3], q1[4]),
+                        v2(V4, q1[1], q1[2]), U1, U2, U3, U4, col(c, alpha * v));
                 end
             end
         end
@@ -1277,7 +1294,7 @@ function M.xivRing(dl, cam, project, e, r, tint, a, covers, enemy, zf, seen)
         if headGlow then decal(dl, headGlow, cam, project, cx, cy, hz, -fy, fx, fx, fy, hs * 1.15, tint, 0.6 * a * hv, covers); end
         if head then decal(dl, head, cam, project, cx, cy, hz, -fy, fx, fx, fy, hs, lit, a * hv, covers); end
         local chev, chevGlow = M.sys.vfx(M.VFX.chev), M.sys.vfx(M.VFX.chevGlow);
-        for _, side in ipairs({ -1, 1 }) do
+        for side = -1, 1, 2 do
             local ox, oy = -fy * side, fx * side;   -- out from the flank
             local hc = math.max(0.2, r * 0.18);
             local qx, qy = e.x + ox * (r + hc * 0.9), e.y + oy * (r + hc * 0.9);

@@ -33,16 +33,23 @@ end
 -- (the DLL takes the game's order: east, height, north)
 local function vert(S, p, c, u, v) S.vert(p[1], p[2], p[3], c, u, v); end
 
+-- Texture places that never change, and points written again for each quad (S.vert takes their numbers at once):
+-- a ring's 192 quads made ~1000 tables a frame (25 KB) without them.
+local UV_FULL = { 0, 0, 1, 0, 1, 1, 0, 1 };
+local UV_MID = { 0, 0.45, 1, 0.45, 1, 0.55, 0, 0.55 };   -- along a band: only the strip's middle
+local P1, P2, P3, P4 = {}, {}, {}, {};
+
 ---A quad as two triangles: corners p1..p4 (in order round), their colours and texture places.
 local function quad(S, p1, p2, p3, p4, c1, c2, c3, c4, uv)
-    uv = uv or { 0, 0, 1, 0, 1, 1, 0, 1 };
+    uv = uv or UV_FULL;
     vert(S, p1, c1, uv[1], uv[2]); vert(S, p2, c2, uv[3], uv[4]); vert(S, p3, c3, uv[5], uv[6]);
     vert(S, p1, c1, uv[1], uv[2]); vert(S, p3, c3, uv[5], uv[6]); vert(S, p4, c4, uv[7], uv[8]);
 end
 
----A point round e at angle a, radius r, on the ground there (zf: already lifted; nil: flat, lifted).
-local function at(T, e, zf, a, r)
-    return { math.cos(a) * r, (zf and zf(a) or (e.z - T.RING_LIFT)) - e.z, math.sin(a) * r };
+---A point round e at angle a, radius r, on the ground there (zf: already lifted; nil: flat, lifted), into p.
+local function at(T, e, zf, a, r, p)
+    p[1], p[2], p[3] = math.cos(a) * r, (zf and zf(a) or (e.z - T.RING_LIFT)) - e.z, math.sin(a) * r;
+    return p;
 end
 
 -- ---------------------------------------------------------------- the ring
@@ -62,8 +69,8 @@ function M.ring(S, T, e, actor, r, tint, a, t, zf, kx)
         for k = 0, n - 1 do
             if not arcs or T.inArc(k, n) then
                 local a0, a1 = turn + k / n * TAU, turn + (k + 1) / n * TAU;
-                quad(S, at(T, e, zf, a0, r0), at(T, e, zf, a0, r1), at(T, e, zf, a1, r1), at(T, e, zf, a1, r0),
-                    col, col, col, col);
+                quad(S, at(T, e, zf, a0, r0, P1), at(T, e, zf, a0, r1, P2), at(T, e, zf, a1, r1, P3),
+                    at(T, e, zf, a1, r0, P4), col, col, col, col);
             end
         end
     end
@@ -72,17 +79,22 @@ function M.ring(S, T, e, actor, r, tint, a, t, zf, kx)
     strip(r - edge / 2, r + edge / 2, lit, 0.95 * pa, true);
 end
 
+---A decal's corner (fu, fv: -1 or 1 from its middle) into q.
+local function corner(q, e, cx, cy, dz, ux, uy, vx, vy, hs, fu, fv)
+    q[1], q[2], q[3] = cx - e.x + (ux * fu + vx * fv) * hs, dz, cy - e.y + (uy * fu + vy * fv) * hs;
+    return q;
+end
+
 ---A picture lying on the ground at (cx, cy) (world), height hz: its right along (ux, uy), its top along (vx, vy),
 ---hs yalms from its middle to each side.
 local function decal(S, e, actor, tex, cx, cy, hz, ux, uy, vx, vy, hs, c, alpha)
     if alpha <= 0.02 or not tex then return; end
     if not open(S, tex.ptr, e, actor) then return; end
     local dz = hz - e.z;
-    local function p(fu, fv)
-        return { cx - e.x + (ux * fu + vx * fv) * hs, dz, cy - e.y + (uy * fu + vy * fv) * hs };
-    end
     local col = colour(S, c, alpha);
-    quad(S, p(-1, 1), p(1, 1), p(1, -1), p(-1, -1), col, col, col, col, { 0, 0, 1, 0, 1, 1, 0, 1 });
+    quad(S, corner(P1, e, cx, cy, dz, ux, uy, vx, vy, hs, -1, 1), corner(P2, e, cx, cy, dz, ux, uy, vx, vy, hs, 1, 1),
+        corner(P3, e, cx, cy, dz, ux, uy, vx, vy, hs, 1, -1), corner(P4, e, cx, cy, dz, ux, uy, vx, vy, hs, -1, -1),
+        col, col, col, col, UV_FULL);
 end
 
 ---The ring with XIV's art (as T.xivRing): its band (lines over a glow); an enemy's open behind it, with the
@@ -104,8 +116,8 @@ function M.xivRing(S, T, e, actor, r, tint, a, enemy, zf)
             if not (isOpen and k >= lo and k < hi) then
                 local a0, a1 = turn + k / n * TAU, turn + (k + 1) / n * TAU;
                 -- across the band: the strip's width; along it, only the strip's middle (its ends are capped)
-                quad(S, at(T, e, zf, a0, r0), at(T, e, zf, a0, r1), at(T, e, zf, a1, r1), at(T, e, zf, a1, r0),
-                    col, col, col, col, { 0, 0.45, 1, 0.45, 1, 0.55, 0, 0.55 });
+                quad(S, at(T, e, zf, a0, r0, P1), at(T, e, zf, a0, r1, P2), at(T, e, zf, a1, r1, P3),
+                    at(T, e, zf, a1, r0, P4), col, col, col, col, UV_MID);
             end
         end
     end
@@ -120,7 +132,7 @@ function M.xivRing(S, T, e, actor, r, tint, a, enemy, zf)
         decal(S, e, actor, headGlow, cx, cy, hz, -fy, fx, fx, fy, hs * 1.15, tint, 0.6 * a);
         decal(S, e, actor, head, cx, cy, hz, -fy, fx, fx, fy, hs, lit, a);
         local chev, chevGlow = T.sys.vfx(T.VFX.chev), T.sys.vfx(T.VFX.chevGlow);
-        for _, side in ipairs({ -1, 1 }) do
+        for side = -1, 1, 2 do
             local ox, oy = -fy * side, fx * side;   -- out from the flank
             local hc = math.max(0.2, r * 0.18);
             local qx, qy = e.x + ox * (r + hc * 0.9), e.y + oy * (r + hc * 0.9);

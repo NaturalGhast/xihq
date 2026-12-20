@@ -8,7 +8,7 @@
 
 addon.name    = 'xihq';
 addon.author  = 'NaturalGhast';
-addon.version = '0.9.5.8';
+addon.version = '0.9.5.9';
 addon.desc    = 'A XIV-style interface for XI: windows, hotbars, mouselook, chat and a HUD you lay out.';
 addon.link    = 'https://github.com/NaturalGhast/xihq';
 
@@ -1217,7 +1217,9 @@ ashita.events.register('d3d_present', 'xihq_present', function ()
     end
     pcall(overlays.poll);   -- XIris's panel: asked to say when it has the mouse
     pcall(targeting.frameBegin);   -- (the camera read once this frame)
+    pcall(gamestate.frameBegin);   -- (in the world and logged in: read once this frame)
     local ok, err = pcall(present);
+    pcall(gamestate.frameEnd);
     pcall(targeting.frameEnd);
     if not ok then presentFailed(err); end
     if perf.on then perf.frameEnd(); end   -- (not tracked: it isn't a part)

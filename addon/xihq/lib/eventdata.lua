@@ -25,8 +25,8 @@ local okEnc, enc = pcall(require, 'lib.encoding');
 -- Seams for tests.
 M.mem = function () return ashita.memory; end
 M.readFile = function (id)
-    local ok, path = pcall(function () return AshitaCore:GetResourceManager():GetFilePath(id); end);
-    if not ok or not path or path == '' then return nil; end
+    local path = require('lib.datpath').path(id);   -- an overlay's copy first, as the game reads it
+    if not path then return nil; end
     local f = io.open(path, 'rb');
     if not f then return nil; end
     local s = f:read('*a');
@@ -280,8 +280,7 @@ end
 
 local function isLead(b) return (b >= 0x81 and b <= 0x9F) or (b >= 0xE0 and b <= 0xFC); end
 
--- 7F codes that take a third byte (or a fourth).
-local LONG7F = { [0x34] = 3, [0x35] = 3, [0x36] = 3, [0x38] = 4 };
+local textcodes = require('lib.textcodes');   -- how many bytes each code takes
 
 -- A placeholder XIHQ can't fill is marked in the text (M.UNREAD): a choice whose shown lines have one is
 -- left to the game's own menu (M.unread), rather than showing a blank. Found by going through every
@@ -290,7 +289,8 @@ local LONG7F = { [0x34] = 3, [0x35] = 3, [0x36] = 3, [0x38] = 4 };
 -- (linkshell, quest, Unity) are not.
 -- EF n (icons), 1E n (colours) and 7F 80 / 7F 31 draw nothing in a list and are skipped.
 M.UNREAD = '\2';
-M.UNREAD_7F = { [0x81] = true, [0x94] = true, [0xA0] = true, [0xA1] = true, [0xA2] = true, [0xAB] = true };
+M.UNREAD_7F = { [0x81] = true, [0x93] = true, [0x94] = true, [0xA0] = true, [0xA1] = true, [0xA2] = true,
+    [0xAB] = true };   -- 93: an ally's name (Campaign)
 
 -- A named thing: 01 len <table> then its values, each a byte 8N and N+1 bytes of 7 bits, low first
 -- (82 81 80 80 = 1, 82 E2 98 80 = 3170). Which table holds what, from the text around each one in every
@@ -629,7 +629,7 @@ function M.decodeQuery(raw, ctx)
             else
                 -- names XIHQ can't fill (a Unity leader, a quest, a linkshell's details): the game's
                 if M.UNREAD_7F[nx] then lit(M.UNREAD); end
-                i = i + (LONG7F[nx] or (nx >= 0x80 and 3) or 2);
+                i = i + textcodes.len7F(nx);
             end
         elseif b == 0xEF or b == 0x1E or b == 0x1F then
             i = i + 2;

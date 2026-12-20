@@ -24,8 +24,9 @@ local function digits(n) return math.floor(n / 10), n % 10; end
 ---What a line says about the lock: a hint { kind, ... }, { kind = 'done' }, or nil when it is not the lock's.
 function M.parse(line)
     if type(line) ~= 'string' then return nil; end
-    -- the line's own codes (colours, the log's ends) and anything past ASCII left out
-    local s = line:gsub('[%z\1-\31\127-\255]', ''):lower();
+    -- the line's own codes with their bytes (colours, the log's ends: lib/textcodes) and anything past ASCII
+    -- left out
+    local s = require('lib.textcodes').strip(line):gsub('[%z\1-\31\127-\255]', ''):lower();
     if s:find('correct combination was', 1, true) or s:find('succeeded in opening the lock', 1, true)
         or s:find('failed to open the lock', 1, true) then
         return { kind = 'done', text = line };

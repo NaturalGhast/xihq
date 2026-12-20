@@ -24,10 +24,7 @@ M.ROOT = 0xF200;
 M.ENTRY_OBJ, M.ENTRY_CAT = 0x20, 0x238;
 
 -- Seams (tests): a file's path, and bytes from it.
-M.path = function (fid)
-    local ok, p = pcall(function () return AshitaCore:GetResourceManager():GetFilePath(fid); end);
-    return ok and type(p) == 'string' and p ~= '' and p or nil;
-end
+M.path = function (fid) return require('lib.datpath').path(fid); end   -- an overlay's copy first
 M.readAt = function (fid, off, n)
     local p = M.path(fid);
     if not p then return nil; end

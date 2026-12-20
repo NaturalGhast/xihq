@@ -8,8 +8,9 @@
 *                          with the trade's counter (the last 0x023's)
 *   0x022 (from)           what happened: kind 0 started, 1 canceled, 2 someone confirmed, 3 a confirm taken
 *                          back, 4-8 it couldn't go on (busy, gone, logged out...), 9 done
-*   0x034 (to)             put something in a place of yours: count, item, Inventory index, place (0-7 items,
-*                          8 gil); count 0 takes it out
+*   0x034 (to)             put something in a place of yours: count, item, Inventory index, place (0 gil,
+*                          1-8 items, as the game's own window and the server have them: the server refuses an
+*                          item in place 0); count 0 takes it out
 *   0x023 (from)           their place: count, item, counter;   0x025 (from) yours, as the server has it
 *
 * While XIHQ's trade is on, the game doesn't see 0x021/0x022/0x023/0x025, so its own trade window never opens.
@@ -22,14 +23,15 @@ local M = {
     enabled = true,
     state = nil,       -- nil, 'asking' (you asked), 'asked' (they asked you), 'open'
     with = nil,        -- { name, index, serverId }
-    mine = {},         -- place -> { id, count, index }   (place 8: gil)
+    mine = {},         -- place -> { id, count, index }   (place 0: gil, 1-8: items)
     theirs = {},       -- place -> { id, count }
     counter = 0,
     meOk = false, themOk = false,
     news = nil,        -- { text, at, ok }
 };
 
-M.GIL = 8;
+M.GIL = 0;            -- gil's place; items go in FIRST..LAST
+M.FIRST, M.LAST = 1, 8;
 M.KINDS = { [0] = 'start', 'cancel', 'confirm', 'unconfirm', 'error', 'not found', 'already asked', 'busy',
     'logged out', 'done' };
 
@@ -109,21 +111,22 @@ function M.give(e, it)
     return ok, why;
 end
 
----Puts count of an Inventory item ({ id, index }) in a place (0-7). Count 0 takes the place's out.
+---Puts count of an Inventory item ({ id, index }) in a place (1-8; gil: 0). Count 0 takes the place's out.
 function M.put(place, it, count)
     if M.state ~= 'open' then return false, 'Not trading.'; end
     local t = pkt.new(0x034, 0x0C);
     pkt.u32(t, 0x04, count or 0);
-    pkt.u16(t, 0x08, (count or 0) > 0 and it.id or 0);
+    -- (gil keeps its id taken out too: the server wants gil, and only gil, in place 0)
+    pkt.u16(t, 0x08, ((count or 0) > 0 or place == M.GIL) and it.id or 0);
     pkt.u8(t, 0x0A, (count or 0) > 0 and it.index or 0);
     pkt.u8(t, 0x0B, place);
     pkt.send(0x034, t, ('trade: place %d: %d of %s'):format(place, count or 0, tostring(it and it.id)));
     return true;
 end
 
----The first free item place (0-7), or nil.
+---The first free item place (1-8), or nil.
 function M.freePlace()
-    for p = 0, 7 do if not M.mine[p] then return p; end end
+    for p = M.FIRST, M.LAST do if not M.mine[p] then return p; end end
     return nil;
 end
 
@@ -180,7 +183,7 @@ function M.packet_in(e)
             M.onOpen();
             local p = M.pending;   -- the item whose Trade asked them
             M.pending = nil;
-            if p then M.put(M.freePlace() or 0, p, p.count); end
+            if p then M.put(M.freePlace() or M.FIRST, p, p.count); end
         elseif kind == 1 then
             M.pending = nil;
             if M.state then say(('%s canceled the trade.'):format(who == M.myServerId() and 'You' or name), false); end

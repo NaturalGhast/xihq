@@ -72,10 +72,7 @@ M.zone = function ()
     return ok and z or 0;
 end
 ---A DAT's path by its file id (the game's own tables), or nil.
-M.filePath = function (id)
-    local ok, p = pcall(function () return AshitaCore:GetResourceManager():GetFilePath(id); end);
-    return ok and type(p) == 'string' and p ~= '' and p or nil;
-end
+M.filePath = function (id) return require('lib.datpath').path(id); end   -- an overlay's copy first
 M.readFile = function (path)
     local f = io.open(path, 'rb');
     if not f then return nil; end

@@ -126,7 +126,7 @@ local function load()
     local ok, found = pcall(function ()
         local dir = M.gameDir();
         if not dir then return nil; end
-        local d = M.readFile(dir .. M.FILE);
+        local d = M.readFile(require('lib.datpath').at(dir, M.FILE));   -- an overlay's copy first
         return d and M.parse(d) or nil;
     end);
     if ok and found then M.dds = found; end

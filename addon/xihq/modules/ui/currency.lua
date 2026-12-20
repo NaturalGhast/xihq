@@ -190,11 +190,9 @@ M.lastAsk = -100;
 function M.ask()
     if os.clock() - M.lastAsk < 5 then return false; end
     M.lastAsk = os.clock();
-    local ok, pm = pcall(function () return AshitaCore:GetPacketManager(); end);
-    if not ok or not pm then return false; end
-    -- header only: id low byte, then size (4 bytes = 1 unit) << 1 with the id's ninth bit
-    local a = pcall(pm.AddOutgoingPacket, pm, 0x10F, { 0x0F, 0x03, 0x00, 0x00 });
-    local b = pcall(pm.AddOutgoingPacket, pm, 0x115, { 0x15, 0x03, 0x00, 0x00 });
+    local pkt = require('modules.ui.pkt');   -- (header only)
+    local a = pkt.send(0x10F, pkt.new(0x10F, 4), 'currency 1');
+    local b = pkt.send(0x115, pkt.new(0x115, 4), 'currency 2');
     debug.log('currency: asked the server (0x10F %s, 0x115 %s)', tostring(a), tostring(b));
     return a or b;
 end

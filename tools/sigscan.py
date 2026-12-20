@@ -8,7 +8,14 @@ and the scene DLL with how often it matches in each image given: 1 is what XI:HQ
     .venv\\Scripts\\python.exe tools\\sigscan.py <FFXiMain.mem> [<another image> ...]
 
 Exits 1 if a signature matches in none of the images it should (see EXPECT).
+
+    .venv\\Scripts\\python.exe tools\\sigscan.py --record <FFXiMain.mem> [...]
+
+With every signature as expected, also writes tests/fixtures/signatures.txt: the signatures checked, against which
+image. tests/run.py fails on a signature in the add-on that isn't there, so a new one is checked against the game
+before it ships (retail and XI Forever run the same FFXiMain.dll).
 """
+import hashlib
 import pathlib
 import re
 import sys
@@ -16,6 +23,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 ADDON = ROOT / "addon" / "xihq"
 SCENE = ROOT / "tools" / "scene" / "xihq_scene.cpp"
+RECORD = ROOT / "tests" / "fixtures" / "signatures.txt"
 
 # A Lua string of hex bytes ('8B0D????????'), or ('90'):rep(14); joined with ".." across lines.
 PIECE = r"(?:'[0-9A-F?]+'|\('[0-9A-F]{2}'\):rep\(\d+\))"
@@ -87,6 +95,8 @@ def allowed(name: str):
 
 
 def main(paths):
+    record = "--record" in paths
+    paths = [p for p in paths if p != "--record"]
     if not paths:
         print(__doc__)
         return 2
@@ -105,6 +115,11 @@ def main(paths):
         bad += not ok
         print(f"{'  ' if ok else '!!'} {name:<42} " + " | ".join(f"{c:<20}" for c in cells))
     print(f"{bad} signature(s) not as expected" if bad else "all signatures as expected")
+    if record and not bad:
+        head = [f"# checked by tools/sigscan.py against: {n} md5 {hashlib.md5(d).hexdigest()}" for n, d in images]
+        body = sorted({f"{name} {sig}" for name, sig in signatures()})
+        RECORD.write_text("\n".join(head + body) + "\n", encoding="utf-8", newline="\n")
+        print(f"recorded {len(body)} in {RECORD.relative_to(ROOT)}")
     return 1 if bad else 0
 
 

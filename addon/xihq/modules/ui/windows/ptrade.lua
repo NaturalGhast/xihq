@@ -28,7 +28,7 @@ local function fmt(v) return require('modules.ui.windows.currency').fmt(v); end
 
 ---How many of an Inventory item are offered (in any place).
 local function offered(index)
-    for p = 0, 7 do local m = ptrade.mine[p]; if m and m.index == index then return p; end end
+    for p = ptrade.FIRST, ptrade.LAST do local m = ptrade.mine[p]; if m and m.index == index then return p; end end
     return nil;
 end
 M.offered = offered;
@@ -39,8 +39,8 @@ local function places(dl, x, y, w, list, mine, okFlag, title)
     if okFlag then W.textRight(dl, x + w, y + 2 * s, 'Confirmed', theme.C.accent, 13); end
     local size, gap = 52 * s, 8 * s;
     local gx = x + (w - (4 * size + 3 * gap)) / 2;
-    for p = 0, 7 do
-        local col, row = p % 4, math.floor(p / 4);
+    for p = ptrade.FIRST, ptrade.LAST do
+        local col, row = (p - ptrade.FIRST) % 4, math.floor((p - ptrade.FIRST) / 4);
         imgui.SetCursorScreenPos({ gx + col * (size + gap), cy + row * (size + gap) });
         local o = list[p];
         local id = (mine and '##ptm' or '##ptt') .. p;

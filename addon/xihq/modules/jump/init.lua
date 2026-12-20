@@ -134,14 +134,16 @@ local T;   -- the motion trace: { r, untilT, name, v0, lifted }
 ---copy changed has gone (checked every FLAT_CHECK seconds).
 local function ensureFlat(force, why)
     if not M.on or not M.EMOTE or probe.flattening() or not world.check() then return; end
+    -- due once a second: the safety check asked only then (jump.frame runs each scene, some 26 a frame, and the
+    -- check made ~1.4 KB each time: 36 KB a frame). Unsafe stays so 2 s and more after a zone-in, past a due check.
+    local now = M.now();
+    if not force and now - flat.checked < M.FLAT_CHECK then return; end
     -- never while a zone loads or just after (its loading changes memory under a look through it): later
     local okU, unsafe = pcall(M.unsafe);
     if not okU or (unsafe and unsafe ~= 'in a Mog House' and unsafe ~= 'in a Mog House (by the look of it)') then
         flat.zone = nil;   -- (looked at again once it's safe)
         return;
     end
-    local now = M.now();
-    if not force and now - flat.checked < M.FLAT_CHECK then return; end
     flat.checked = now;
     local z = probe.zone();
     if not force then

@@ -7,7 +7,7 @@ local debug = require('lib.debug');
 
 local M = {};
 
-M.MODS = { 'modules.ui.synth', 'modules.ui.bazaar', 'modules.ui.ptrade', 'modules.ui.pinvite', 'modules.ui.auction', 'modules.ui.shop', 'modules.ui.guild',
+M.MODS = { 'modules.ui.pkt', 'modules.ui.synth', 'modules.ui.bazaar', 'modules.ui.ptrade', 'modules.ui.pinvite', 'modules.ui.auction', 'modules.ui.shop', 'modules.ui.guild',
     'modules.ui.weather', 'modules.ui.casting', 'modules.ui.skillchain',
     'modules.ui.statuses', 'modules.ui.levels', 'modules.ui.zoning', 'modules.ui.logout', 'lib.session',
     'modules.ui.delivery', 'modules.ui.loot', 'modules.ui.gains', 'modules.ui.fame', 'modules.ui.social', 'modules.ui.linkshell',

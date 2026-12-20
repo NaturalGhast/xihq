@@ -350,8 +350,11 @@ end
 
 -- ---------------------------------------------------------------- target
 
+-- (kept for the frame while XIHQ draws, as the party is: each hotbar and the target's windows ask; XIHQ only ever
+-- changes the target by a command, run after the frame)
+local function readTargetIndex() return require('lib.gametarget').target(mm():GetTarget()); end
 function M.targetIndex()
-    return require('lib.gametarget').target(mm():GetTarget());
+    return M.frameKept('targetIndex', readTargetIndex);
 end
 
 local function readEntity(idx)
@@ -588,10 +591,8 @@ end
 ---Sends the game's equip request (0x050): this piece (bag, index) into this slot; index 0 takes the slot off.
 ---It names the exact piece, where /equip takes the first of that name. True if it went.
 function M.equipPacket(slot, bag, index)
-    local ok, pm = pcall(function () return AshitaCore:GetPacketManager(); end);
-    if not ok or not pm then return false; end
-    local sent = pcall(pm.AddOutgoingPacket, pm, 0x50, { 0x50, 0x04, 0x00, 0x00, index or 0, slot, bag or 0, 0x00 });
-    return sent == true;
+    return require('modules.ui.pkt').send(0x50, { 0x50, 0x04, 0x00, 0x00, index or 0, slot, bag or 0, 0x00 },
+        ('equip bag %d index %d in slot %d'):format(bag or 0, index or 0, slot)) == true;
 end
 
 ---Puts a piece on (into slot, or the first slot it goes in).
@@ -1168,13 +1169,14 @@ end
 local function itemLeft(id) return M.itemTimers().left(id); end
 
 ---Seconds until an action can be used again (0: ready).
+local function readRecast() return mm():GetRecast(); end
 function M.recast(a)
     if a and a.kind == 'macro' then return M.macroRecast(a.id); end
     if a and a.kind == 'item' then   -- gear with a timer (Warp Ring...): its reuse, and its wait once put on
         local ok, t = pcall(itemLeft, a.id);
         return (ok and t) or 0;
     end
-    local r = mm():GetRecast();
+    local r = M.frameKept('recast', readRecast);   -- (asked by every slot on the bars: kept for the frame)
     if not r or not a then return 0; end
     if a.kind == 'ma' then
         return real((r:GetSpellTimer(a.id) or 0) / 60);
@@ -1303,10 +1305,12 @@ readCount = function (id)
     if not inv then return 0; end
     local bags = COUNT_BAGS;
     if M.slotFor(M.itemRes(id)) then bags = GEAR_BAGS; end
+    -- (the method looked up once a count: Ashita makes a function each time one is, and this reads up to 720 slots)
+    local getItem = inv.GetContainerItem;
     for _, bag in ipairs(bags) do
         local max = inv:GetContainerCountMax(bag) or 0;
         for i = 1, max do
-            local it = inv:GetContainerItem(bag, i);
+            local it = getItem(inv, bag, i);
             if it and it.Id == id then n = n + (it.Count or 0); end
         end
     end

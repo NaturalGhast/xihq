@@ -223,7 +223,7 @@ end
 -- ---------------------------------------------------------------- chat
 
 local function plain(s)
-    s = s:gsub('[\30\31].', ''):gsub('\127.', ''):gsub('[%z\1-\31]', '');
+    s = require('lib.textcodes').strip(s):gsub('[%z\1-\31]', '');
     return s;
 end
 

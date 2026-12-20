@@ -449,6 +449,7 @@ local function draw(win)
     imgui.BeginChild('##grid', { win.w, gh }, ImGuiChildFlags_NavFlattened, ImGuiWindowFlags_NoBackground);
     local okGrid, errGrid = pcall(function ()
     local gdl = imgui.GetWindowDrawList();
+    ITEM_OPTS.dl, EMPTY_OPTS.dl = gdl, gdl;   -- (the grid's own: each slot needn't ask ImGui for it again)
     local gx, gy = imgui.GetCursorScreenPos();
     local pitch = size + gap;
     local per = math.max(1, math.floor((win.w - 14 * s + gap) / pitch));
@@ -492,6 +493,7 @@ local function draw(win)
         end
     end
     end);
+    ITEM_OPTS.dl, EMPTY_OPTS.dl = nil, nil;
     imgui.EndChild();
     if not okGrid then error(errGrid, 0); end
 

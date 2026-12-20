@@ -334,15 +334,22 @@ end
 -- ---------------------------------------------------------------- a frame's triangles
 
 ---A colour for the DLL (Direct3D's ARGB) from 0-1 parts.
+local function byte(v) return math.max(0, math.min(255, math.floor(v * 255 + 0.5))); end
 function M.argb(r, g, b, a)
-    local function c(v) return math.max(0, math.min(255, math.floor(v * 255 + 0.5))); end
-    return c(a) * 0x1000000 + c(r) * 0x10000 + c(g) * 0x100 + c(b);
+    return byte(a) * 0x1000000 + byte(r) * 0x10000 + byte(g) * 0x100 + byte(b);
 end
 
+-- The points written straight into the array as floats and whole numbers (six to a point, as the struct lays
+-- them out): verts[i] made a reference to the struct each point, 24 bytes (~21 KB a ring, ~60 KB a frame).
+local vf, vu;
 function M.begin()
     if not verts then
         verts = ffi.new('xihq_scene_vert[?]', M.MAX_V);
         batches = ffi.new('xihq_scene_batch[?]', M.MAX_B);
+        if ffi.sizeof('xihq_scene_vert') == 24 and ffi.offsetof('xihq_scene_vert', 'c') == 12
+            and ffi.offsetof('xihq_scene_vert', 'v') == 20 then
+            vf, vu = ffi.cast('float*', verts), ffi.cast('uint32_t*', verts);
+        end
     end
     nv, nb, cur = 0, 0, nil;
 end
@@ -364,8 +371,13 @@ end
 ---texture place.
 function M.vert(x, y, z, c, u, v)
     if not cur or nv >= M.MAX_V then return false; end
-    local p = verts[nv];
-    p.x, p.y, p.z, p.c, p.u, p.v = x, y, z, c or 0xFFFFFFFF, u or 0, v or 0;
+    if vf then
+        local o = nv * 6;
+        vf[o], vf[o + 1], vf[o + 2], vu[o + 3], vf[o + 4], vf[o + 5] = x, y, z, c or 0xFFFFFFFF, u or 0, v or 0;
+    else
+        local p = verts[nv];
+        p.x, p.y, p.z, p.c, p.u, p.v = x, y, z, c or 0xFFFFFFFF, u or 0, v or 0;
+    end
     nv = nv + 1;
     cur.count = cur.count + 1;
     return true;
