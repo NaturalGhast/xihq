@@ -21,7 +21,12 @@ local NAMES = {
     [0x9C] = 'Num Enter', [0x9D] = 'Right Ctrl', [0xB5] = 'Num /', [0xB7] = 'Print Screen', [0xB8] = 'Right Alt', [0xC7] = 'Home',
     [0xC8] = 'Up', [0xC9] = 'Page Up', [0xCB] = 'Left', [0xCD] = 'Right', [0xCF] = 'End', [0xD0] = 'Down',
     [0xD1] = 'Page Down', [0xD2] = 'Insert', [0xD3] = 'Delete',
+    [0xF0] = 'Mouse4', [0xF1] = 'Mouse5',
 };
+
+-- XI:HQ reserves these unused scan-code slots for its mouse bindings. They are never sent to DirectInput.
+M.MOUSE4, M.MOUSE5 = 0xF0, 0xF1;
+M.MOUSE = { [M.MOUSE4] = 0x05, [M.MOUSE5] = 0x06 };   -- VK_XBUTTON1 / VK_XBUTTON2
 
 -- A bind is a key plus the modifiers held with it: Shift 0x100, Ctrl 0x200, Alt 0x400 (Alt+X = 0x42D).
 M.SHIFT, M.CTRL, M.ALT = 0x100, 0x200, 0x400;
@@ -48,6 +53,8 @@ function M.short(k)
     if not k or k == 0 then return ''; end
     local base, mods = M.split(k);
     local pre = (has(mods, M.CTRL) and 'c' or '') .. (has(mods, M.ALT) and 'a' or '') .. (has(mods, M.SHIFT) and 's' or '');
+    local side = base == M.MOUSE4 and 'M4' or base == M.MOUSE5 and 'M5';
+    if side then return pre .. side; end
     local name = NAMES[base] or ('%02X'):format(base);
     local room = math.max(1, 3 - #pre);
     return pre .. (#name > room and name:sub(1, room) or name);

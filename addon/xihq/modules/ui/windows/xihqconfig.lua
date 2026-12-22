@@ -354,7 +354,7 @@ function C.keyList(ctx)
     local s, dl = theme.s, ctx.dl;
     local k = M.ctx.settings.keys;
     local keys = require('modules.keys.init');
-    note(ctx, 'Click a key, then press the new one. Esc cancels; Backspace or right-click clears.');
+    note(ctx, 'Click a key, then press a key or Mouse4 / Mouse5. Esc cancels; Backspace or right-click clears.');
     if keys.captureNote then note(ctx, keys.captureNote, theme.C.accent); end
     local showAll = get(k, 'show_all') == true;
     local gap = 8 * s;

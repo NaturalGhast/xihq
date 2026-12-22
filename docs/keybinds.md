@@ -192,7 +192,8 @@ until you let it go.
 
 ## Limits
 
-- Mouse buttons can't be bound here. The mouse is set up in **Keys & Mouse > Mouse & Cursor** and **Camera**.
+- **Mouse4** and **Mouse5** work in either key slot and support Ctrl, Alt and Shift. Click a slot, then press a
+  side button. The main mouse buttons are configured under **Keys & Mouse > Mouse & Cursor** and **Camera**.
 - Controller buttons can't be bound. XI:HQ is made for keyboard and mouse; controllers aren't officially
   supported yet.
 - Turn left and Turn right are XI:HQ's own controls. While you steer with the right mouse button, they

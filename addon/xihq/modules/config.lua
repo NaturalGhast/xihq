@@ -212,7 +212,7 @@ local function keysTab(k)
     sliderI('Turn speed (degrees a second)', 'turn_rate', k, 60, 360);
 
     imgui.Separator();
-    imgui.TextWrapped('Click a key, then press the new one. Esc cancels; Backspace clears.');
+    imgui.TextWrapped('Click a key, then press a key or Mouse4 / Mouse5. Esc cancels; Backspace clears.');
     if keys.captureNote then imgui.TextColored({ 1, 0.85, 0.4, 1 }, keys.captureNote); end
     check('Show every control', 'show_all', k);
     local showAll = rawget(k, 'show_all') == true;

@@ -890,6 +890,10 @@ end);
 
 -- The game's view of the buttons: every press it sees gets its release (modules/camera/buttons).
 local buttons = require('modules.camera.buttons');
+keys.mouseReady = function ()
+    return buttons.sys.front() and not typingInWindow() and not chatmod.busy();
+end;
+keys.mouseHeld = buttons.sys.held;
 buttons.sys.holdClick = function () return talk.inEvent(); end   -- a click in an event: its Enter
 buttons.sys.post = function (msg, x, y)   -- a press carries its button held (MK_LBUTTON / MK_RBUTTON), as Windows'
     targeting.post(msg, (msg == 0x201 and 1) or (msg == 0x204 and 2) or 0, x, y);
@@ -897,6 +901,7 @@ end
 
 local LEFT_MSG = { [0x201] = true, [0x202] = true, [0x203] = true };
 local function mouse(e)
+    if keys.mouse(e) then return; end
     pcall(require('modules.ui.wm').probeMouse, e);   -- /xihq debug: a press on a window's X
     pcall(require('modules.ui.cursor').mouse);   -- the hover cursor's ShowCursor, on the window's thread
     if rawget(xui.settings, 'classic') == true then return; end   -- XIHQ off: the mouse is the game's
@@ -1065,6 +1070,7 @@ local function present()
         local okC, errC = pcall(camera.update);
         if not okC and not xui.cameraWarned then xui.cameraWarned = true; debug.log('camera: %s', tostring(errC)); end
     end
+    if not buttons.front then keys.clearMousePresses(); end
     beat.mark('present: lock');
     if rawget(xui.settings, 'classic') ~= true and gamestate.loggedIn() and camera.on() then
         local okL, errL = pcall(lock.frame);
