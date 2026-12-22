@@ -423,6 +423,19 @@ M.steering = function () return false; end   -- set by XIHQ: true while the righ
 M.lockedOn = function () return false; end   -- set by XIHQ: true while the game's lock-on holds a target
 M.bypass = function () return false; end     -- set by XIHQ: true while a menu or an event has the keys
 
+M.mouseReady = function () return false; end;
+M.mouseHeld = function () return nil; end;
+local mousePress, mouseUp, mousePoll = {}, {}, {};
+
+local function inputDown(p, key)
+    if dik.MOUSE[key] then return mousePoll[key] == true; end
+    return p[key] >= 0x80;
+end
+
+local function clearInput(p, key)
+    if not dik.MOUSE[key] then p[key] = 0; end
+end
+
 -- Binds with modifiers (Ctrl/Alt/Shift) whose key is down with exactly those held. only: a filter.
 -- True while one of XIHQ's text boxes has the keyboard: Ctrl+C, V, X, A, Z are its editing keys, not binds.
 local function inTextBox()
@@ -433,7 +446,7 @@ end
 local function comboHits(p, held, only)
     local hits = {};
     for _, m in ipairs(map) do
-        if m.mods ~= 0 and m.mods == held and p[m.base] >= 0x80 and (not only or only(m)) then
+        if m.mods ~= 0 and m.mods == held and inputDown(p, m.base) and (not only or only(m)) then
             if m.action.id == 'check' and inTextBox() then return {}; end
             hits[#hits + 1] = m;
         end
@@ -441,6 +454,35 @@ local function comboHits(p, held, only)
     return hits;
 end
 local function always(m) return m.action.always == true; end
+
+local function mouseBinding(key, mods, free)
+    local plain;
+    for _, m in ipairs(map) do
+        if m.base == key and (free or always(m)) then
+            if m.mods == mods then return m; end
+            if mods == dik.SHIFT and m.mods == 0 then plain = m; end
+        end
+    end
+    return plain;
+end
+
+---Hold a side button through the same key-state path as a keyboard bind. Queue the first poll
+---even when the release is delivered before the game polls DirectInput.
+local function sampleMouse(held, free)
+    mousePoll[dik.MOUSE4], mousePoll[dik.MOUSE5] = nil, nil;
+    if not next(mousePress) then return; end
+    if M.capturing or not M.mouseReady() then mousePress = {}; return; end
+    for key, press in pairs(mousePress) do
+        if mouseBinding(key, held, free) then
+            local down = press.down and M.mouseHeld(dik.MOUSE[key]) ~= false;
+            mousePoll[key] = press.queued or down;
+            press.down, press.queued = down, false;
+            if not down then mousePress[key] = nil; end
+        else
+            mousePress[key] = nil;
+        end
+    end
+end
 
 -- The game's own Ctrl/Alt shortcuts to its menus: Items (I), Equipment (E), Abilities (J), Weapon Skills (W).
 -- While XIHQ's windows are on they never reach the game (its menus mustn't open); with XIHQ's keys free they
@@ -669,6 +711,7 @@ M.onAction = function () end   -- set by XIHQ: called with (id, shift) when an o
 -- press fired twice (one Tab stepped the target twice, skipping one).
 M.physical = function () return nil; end
 local function stillDown(k)
+    if dik.MOUSE[k % 256] then return mousePoll[k % 256] == true; end
     local ok, down = pcall(M.physical, k % 256);
     return ok and down == true;
 end
@@ -720,7 +763,7 @@ function M.key_state(e)
     local p = ffi.cast('uint8_t*', e.data_raw);
     -- a key being picked (or the picked one still held): XIHQ handled this poll first (M.pickState), or does it here
     if M.pollPicked then M.pollPicked = false; else M.pickState(e); M.pollPicked = false; end
-    if M.capturing then return; end
+    if M.capturing then mousePress, mousePoll = {}, {}; return; end
     local held = dik.held(p);
     M.heldMods = held;
     if chatOwn ~= nil and chatOwn ~= (M.chatOn() == true and M.windowsOn() == true) then M.rebuild(); end
@@ -729,19 +772,25 @@ function M.key_state(e)
     M.modHeld = held >= dik.CTRL;   -- Ctrl or Alt
     local okW, errW = pcall(M.watchMenus);
     if not okW then debug.log('keys: watching the game\'s windows: %s', tostring(errW)); end
-    if not S.enabled or M.bypass() then
+    local free = S.enabled and not M.bypass();
+    sampleMouse(held, free);
+    if not free then
         -- XIHQ's keys are off, or a menu or an event has them: only the "always" binds (XIHQ on / off)
         local hits = comboHits(p, held, always);
-        for _, m in ipairs(hits) do p[m.base] = 0; end
+        for _, m in ipairs(hits) do clearInput(p, m.base); end
+        for key in pairs(mousePoll) do
+            local m = mousePoll[key] and mouseBinding(key, held, false);
+            if m and m.mods == 0 then hits[#hits + 1] = m; end
+        end
         shortcuts(p, held, false);   -- the game's menu shortcuts: kept from it, nothing of XIHQ's opens
-        fireOwn(hits, false, function (k) return p[k % 256] >= 0x80; end);
+        fireOwn(hits, false, function (k) return inputDown(p, k % 256); end);
         applyTaps(p);
         return;
     end
     local combos = comboHits(p, held);
     if M.modHeld and #combos == 0 then
         -- the game's own Ctrl/Alt shortcuts and macro palettes (its menu shortcuts: XIHQ's windows)
-        for k in pairs(ownDown) do ownDown[k] = p[k % 256] >= 0x80 or nil; end
+        for k in pairs(ownDown) do ownDown[k] = inputDown(p, k % 256) or nil; end
         local sc = shortcuts(p, held, true);
         if #sc > 0 then fireOwn(sc, false, function (k) return ownDown[k] ~= nil; end); end
         applyTaps(p);
@@ -752,7 +801,7 @@ function M.key_state(e)
         -- from the game
         local game = false;
         for _, m in ipairs(combos) do
-            p[m.base] = 0;
+            clearInput(p, m.base);
             if not m.own then game = true; end
         end
         if not game then
@@ -779,13 +828,13 @@ function M.key_state(e)
     local gameShift = false;
     for _, m in ipairs(combos) do
         taken[m.base] = true;
-        p[m.base] = 0;
+        clearInput(p, m.base);
         if not m.own then gameShift = true; end
     end
     local pressed = {};
     for k in pairs(managed) do
-        if p[k] >= 0x80 and not taken[k] then pressed[k] = true; end
-        p[k] = 0;
+        if inputDown(p, k) and not taken[k] then pressed[k] = true; end
+        clearInput(p, k);
     end
     local hits = {};
     for _, m in ipairs(map) do
@@ -1156,6 +1205,49 @@ function M.assign(id, key, slot)
     pcall(M.bound, id, key, slot);
     M.rebuild();
     if M.saved then M.saved(); end
+end
+
+---WM_XBUTTON events carry the side-button number in the high word of wParam.
+function M.mouse(e)
+    if not S then return false; end
+    local msg = e.message;
+    if msg ~= 0x20B and msg ~= 0x20C and msg ~= 0x20D then return false; end
+    local wp = tonumber(e.wparam) or 0;
+    local button = bit.band(bit.rshift(wp, 16), 0xFFFF);
+    local key = button == 1 and dik.MOUSE4 or button == 2 and dik.MOUSE5;
+    if not key then return false; end
+    if msg == 0x20C then
+        if mousePress[key] then mousePress[key].down = false; end
+        if not mouseUp[key] then return false; end
+        mouseUp[key], e.blocked = nil, true;
+        return true;
+    end
+    mouseUp[key] = nil;
+    M.captureStale();
+    if not M.mouseReady() or (e.blocked and not M.capturing) then return false; end
+    local mods = (bit.band(wp, 4) ~= 0 and dik.SHIFT or 0)
+        + (bit.band(wp, 8) ~= 0 and dik.CTRL or 0)
+        + (M.mouseHeld(0x12) and dik.ALT or 0);
+    if M.capturing then
+        local id = M.capturing;
+        M.capturing, modOnly = nil, nil;
+        mousePress[key] = nil;
+        M.assign(id, key + mods, M.captureSlot);
+    elseif mouseBinding(key, mods, S.enabled and not M.bypass()) then
+        if not (mousePress[key] and mousePress[key].down) then
+            mousePress[key] = { down = true, queued = true };
+        end
+    else
+        return false;
+    end
+    mouseUp[key], e.blocked = true, true;
+    return true;
+end
+
+function M.clearMousePresses()
+    for key in pairs(dik.MOUSE) do
+        mousePress[key], mousePoll[key], mouseUp[key] = nil, nil, nil;
+    end
 end
 
 ---A control back on its default keys: one slot (1 Primary, 2 Secondary: none), or both with no slot.
