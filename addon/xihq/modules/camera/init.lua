@@ -522,22 +522,25 @@ local function putBack(x, y)
     return false;
 end
 
--- A pointer that says where it is, not how far it moved (a pen or touch screen, a remote desktop or game stream
--- such as Moonlight, automation) puts the cursor back where it points at its next move: sent to the centre, the
--- cursor came back to where it was, and that read as a move of the whole way (in game: +717 px a few times a
--- second, and the camera spun round). Seen back within SNAP_NEAR of where it was, SNAP_TIME after a move to the
--- centre, it is such a pointer: the move is measured from there, and after SNAPS of them the cursor is left where
--- it is for the rest of the look (L.absolute: it may stop at the screen's edge). A fast swipe of a mouse can land
--- near where it was too (reach 270, two frames of 170 px: in game the look stopped at the screen's edge): it is a
--- put back only when measured from there the move goes on as the last frame's did, better than measured from the
--- centre.
+-- A remote pointer can jump straight back after a warp. Only consider
+-- this while the cursor is still at the centre. A fast local swipe can
+-- revisit an old position several frames later. Never latch for a drag.
 local SNAP_NEAR, SNAP_TIME, SNAPS = 150, 0.5, 2;
 local JUMP, JUMP_SLOW = 1.5, 4;   -- a 60th of a second's move past this many times the reach is no move (see motion)
 
 ---Keeps the cursor near the centre: sends it there from x, y.
 local function recentre(x, y)
     tryAgain();
+    L.snap = nil;
     local r = warp(L.centre[1], L.centre[2]);
+    if r == 'sent' then
+        -- SendInput can already have landed. Verify before guessing from
+        -- the next frame, when a fast swipe may be past the midpoint.
+        local nx, ny = cursorPos();
+        if dist2(nx, ny, L.centre) <= 4 then
+            r, W.proven, W.fails = 'moved', true, 0;
+        end
+    end
     if r == 'moved' then
         L.snap = { x, y, till = M.sys.now() + SNAP_TIME };
         L.last = { L.centre[1], L.centre[2] };
@@ -556,9 +559,13 @@ local function motion()
     local x, y = cursorPos();
     local dx, dy;
     if L.warpFrom then
-        -- The cursor was sent to the centre last frame: it is either near there now, or still near
-        -- where it was (the move was blocked). Measure from whichever it is.
-        if dist2(x, y, L.centre) <= dist2(x, y, L.warpFrom) then
+        -- On a proven warp, compare against the previous velocity as well.
+        -- A swipe accelerating from -135 to -230 past a -366 warp
+        -- otherwise reads as +136 and looks like a pointer snapping back.
+        local p = L.prev;
+        local continued = W.proven and p and dist2(x, y, L.centre) < dist2(L.warpFrom[1], L.warpFrom[2], L.centre)
+            and dist2(x - L.centre[1], y - L.centre[2], p) < dist2(x - L.warpFrom[1], y - L.warpFrom[2], p);
+        if continued or dist2(x, y, L.centre) <= dist2(x, y, L.warpFrom) then
             dx, dy = x - L.centre[1], y - L.centre[2];
             -- (got there: a pointer may still put it back, as after SetCursorPos; in game SendInput was the way in use)
             L.snap = { L.warpFrom[1], L.warpFrom[2], till = M.sys.now() + SNAP_TIME };
@@ -582,15 +589,17 @@ local function motion()
         dx, dy = x - L.last[1], y - L.last[2];
         local s = L.snap;
         local p = L.prev or { 0, 0 };
-        if s and M.sys.now() < s.till and dist2(x, y, s) <= SNAP_NEAR * SNAP_NEAR
+        if s and dist2(L.last[1], L.last[2], L.centre) <= 4
+            and M.sys.now() < s.till and dist2(x, y, s) <= SNAP_NEAR * SNAP_NEAR
             and dx * dx + dy * dy > (L.reach / 2) ^ 2
             and dist2(x - s[1], y - s[2], p) < dist2(dx, dy, p) then
             -- put back where it was: a pointer that says where it is (above)
             dx, dy = x - s[1], y - s[2];
             L.snaps = (L.snaps or 0) + 1;
             if L.snaps >= SNAPS and not L.absolute then
-                L.absolute = true;
-                debug.log('cursor: put back where it was after a move to the centre (%d,%d), %d times: a pointer that says where it is; left where it is for this look', x, y, L.snaps);
+                L.absolute = M.sys.now() + 0.20;
+                L.snaps = 0;
+                debug.log('cursor: pointer returned twice; retrying centre in 200 ms');
             end
         end
     end
@@ -604,7 +613,11 @@ local function motion()
         debug.log('cursor: a jump of %+d,%+d in a frame, left out', dx, dy);
         dx, dy = 0, 0;
     end
-    if L.snap and (L.absolute or M.sys.now() >= L.snap.till) then L.snap = nil; end
+    if L.absolute and now >= L.absolute then L.absolute = nil; end
+    if L.snap and (L.absolute or now >= L.snap.till or dist2(x, y, L.centre) > 4) then
+        if dist2(x, y, L.centre) > 4 and dist2(x, y, L.snap) > SNAP_NEAR * SNAP_NEAR then L.snaps = 0; end
+        L.snap = nil;
+    end
     L.last, L.prev = { x, y }, { dx, dy };
     if not L.absolute and dist2(x, y, L.centre) > L.reach * L.reach then recentre(x, y); end
     return dx, dy;
