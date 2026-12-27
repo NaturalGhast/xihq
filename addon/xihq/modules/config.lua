@@ -181,12 +181,16 @@ local function cameraTab(c)
     check('Both buttons run forward', 'both_run', c);
     check('The wheel zooms', 'wheel_zoom', c);
     check('Camera collision', 'collide', c);
+    check('Hold zoom distance', 'hold_zoom', c);
+    tip('Keep the chosen zoom outside lock-on. Walls can block the view. With collision on, the ground limits tilt.');
     check('Keep xihq\'s camera in battle', 'battle_keep', c);
     tip("Off: the game's battle camera.");
     check('Keep xihq\'s camera in NPC dialogues', 'event_keep', c);
     tip("Cutscenes use the game's camera.");
 
     imgui.Separator();
+    check('Mouse smoothing', 'mouse_smooth', c);
+    tip('Spread mouse movement across two frames to soften uneven turns. Adds a little delay.');
     sliderF('Sensitivity', 'sensitivity', c, 0.02, 1.0, '%.2f deg/px');
     check('Invert left/right', 'invert_x', c); imgui.SameLine();
     check('Invert up/down', 'invert_y', c);

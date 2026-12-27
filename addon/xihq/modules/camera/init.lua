@@ -804,6 +804,7 @@ local function takeOver(addr)
     local cam, focal = readView(addr);
     O.yaw, O.pitch, O.dist = orbit.angles(cam, focal);
     O.pitch = clampPitch(O.pitch);
+    if S.hold_zoom and (tonumber(S.selected_zoom) or 0) > 0 then O.dist = tonumber(S.selected_zoom); end
     O.dist = math.max(S.zoom_min, math.min(S.zoom_max, O.dist));   -- never a zoom past the limits (the game's camera far off)
     O.active, O.wroteYaw = true, nil;
     O.near, O.pulledAt, O.growSpeed, O.wrote, O.wroteDist = nil, nil, 0, nil, nil;   -- walls seen before no longer apply
@@ -923,6 +924,7 @@ function M.zoom(steps)
     L.pad = nil;
     if not O.active then takeOver(addr); end
     O.dist = math.max(S.zoom_min, math.min(S.zoom_max, O.dist * (1 - 0.12 * steps)));
+    S.selected_zoom = O.dist;
     return true;
 end
 
@@ -934,6 +936,7 @@ function M.zoomTo(d)
     if not addr then return false; end
     if not O.active then takeOver(addr); end
     O.dist = math.max(S.zoom_min, math.min(S.zoom_max, d));
+    S.selected_zoom = O.dist;
     return true;
 end
 
@@ -1030,6 +1033,13 @@ local function groundDist(focal, pitch, dist)
     if room <= 0 then return math.min(dist, NEAREST); end
     local fits = room / -math.sin(pitch);               -- the distance at which the camera touches it
     return math.max(math.min(dist, fits), math.min(dist, NEAREST));
+end
+
+-- Keep the chosen radius. Stop tilting down when the camera reaches foot level.
+function M.floorPitch(pitch, dist, focalZ, floor)
+    if pitch >= 0 or not floor or dist <= 0 then return pitch; end
+    local limit = math.max(-1, math.min(0, (floor + FLOOR_GAP - focalZ) / dist));
+    return math.max(pitch, math.asin(limit));
 end
 
 -- Walls: the game runs its camera collision while a frame is drawn (between beginscene and endscene), but the frame
@@ -1280,7 +1290,17 @@ local function apply(phase)
     -- comes to is the game's own, and the next begin takes it on (O.near). XIHQ never guesses at walls from it.
     -- (On trial: /xihq camnative. Without it, XIHQ writes at present, begin and end and reads what the game did in
     -- between, below; every rule built on that has clipped or nudged the camera in.)
-    if M.camgame and S.collide and placeCamera(phase, addr, cam, focal, ours, raised) then return; end
+    local fixed = S.hold_zoom and not lockNow and not M.lockView.on;
+    local collide = S.collide and not fixed;
+    if fixed then
+        -- The hook can have a queued position even before O.placing becomes true.
+        if O.placeRuns ~= nil or O.placing then
+            place.set(nil);
+            O.placing, O.placeRuns, O.routineFrom = nil, nil, nil;
+        end
+        O.near, O.wallAt, O.pullView, O.liftCap, O.endGame, O.endWrote = nil, nil, nil, nil, nil, nil;
+    end
+    if M.camgame and collide and placeCamera(phase, addr, cam, focal, ours, raised) then return; end
     if O.endGame then   -- (put back on the line at end, see apply: the game's own answer is the one read)
         local e = O.endWrote;
         if phase == 'begin' and e and math.abs(cam.x - e.x) + math.abs(cam.y - e.y) + math.abs(cam.z - e.z) < 1e-3 then
@@ -1288,7 +1308,7 @@ local function apply(phase)
         end
         if phase == 'begin' then O.endGame, O.endWrote = nil, nil; end
     end
-    if M.native and phase == 'begin' and S.collide and O.wrote and O.wroteDist and not gamestate.event() then
+    if M.native and phase == 'begin' and collide and O.wrote and O.wroteDist and not gamestate.event() then
         local wx, wy, wz = O.wrote.x - focal.x, O.wrote.y - focal.y, O.wrote.z - focal.z;
         local wd = math.sqrt(wx * wx + wy * wy + wz * wz);   -- written, from the head now (its moving is no pull)
         local gx, gy, gz = cam.x - focal.x, cam.y - focal.y, cam.z - focal.z;
@@ -1497,7 +1517,7 @@ local function apply(phase)
             end
         end
     end
-    if phase == 'end' and S.collide and not M.native and O.wrote and O.wroteDist and not gamestate.event() then
+    if phase == 'end' and collide and not M.native and O.wrote and O.wroteDist and not gamestate.event() then
         -- What the game did to the camera we wrote, measured from where the head is now (so the character
         -- moving meanwhile is not taken for a pull). A wall brings the camera in along the line to the head;
         -- the game also nudges it up or sideways (its own height over the ground), which is not a wall.
@@ -1581,7 +1601,10 @@ local function apply(phase)
     local dist = (ours and S.give ~= false) and math.max(O.dist + F.lag, NEAR_MIN) or O.dist;   -- the give (FOLLOW_LAG)
     dist = dist + M.lockView.back;   -- locked on a far target: drawn back
     local held = nil;
-    if S.collide then
+    if fixed then
+        dist = O.dist;
+        if S.collide and O.pitch < 0 then O.pitch = M.floorPitch(O.pitch, dist, focal.z, floorZ()); end
+    elseif collide then
         if O.near and dist >= O.near then dist, held = O.near, true; end
         local free = dist;
         dist = groundDist(focal, O.pitch, dist);
@@ -1592,7 +1615,7 @@ local function apply(phase)
     -- driven: Shift alone does it, and XIHQ's older mode, writing at end too, turned it). So at end the game's camera
     -- is turned to the one written, at the distance it came to (its walls kept). (Dropping Shift for a frame to let
     -- it catch up switched the walk back to a run for that frame: the character and the view jittered.)
-    if M.native and S.collide and phase == 'end' and L.backing and O.wrote and math.abs(L.gameYawOff or 0) > 0.001 then
+    if M.native and collide and phase == 'end' and L.backing and O.wrote and math.abs(L.gameYawOff or 0) > 0.001 then
         local _, gp, gd = orbit.angles(cam, focal);   -- (turned only: its pitch and distance stay the game's)
         if gd == gd and gd > 0.1 then writePosition(addr, orbit.position(focal, O.yaw, gp, gd)); end
         return;
@@ -1601,7 +1624,7 @@ local function apply(phase)
     -- the height it had: the view stayed up and dropped later at once (a camtrace, 2026-12-14: the mouse took the view
     -- 0.47 to 0.08 rad above level, the game's stayed at 0.58, then fell to -0.12 in a frame). So at end it is put on
     -- the line written, as far out as the game came (its distance along the ground kept), short of what it met.
-    if M.native and S.collide and phase == 'end' and O.wrote and O.pitch > 0 and not M.lockView.on then
+    if M.native and collide and phase == 'end' and O.wrote and O.pitch > 0 and not M.lockView.on then
         local _, gp, gd = orbit.angles(cam, focal);
         if gd == gd and gp - O.pitch > LIFT_VIEW then
             -- (a lift not taken, see liftStuck: the height the game keeps, no ground, so no gap short of it; left
@@ -1616,7 +1639,7 @@ local function apply(phase)
         end
         return;
     end
-    if M.native and S.collide and phase ~= 'begin' and O.wrote then return; end   -- the game's answer stands until begin
+    if M.native and collide and phase ~= 'begin' and O.wrote then return; end   -- the game's answer stands until begin
     local yaw = O.yaw;
     local pos = orbit.position(focal, yaw, O.pitch, dist);
     writePosition(addr, pos);
@@ -1626,7 +1649,7 @@ local function apply(phase)
     O.wroteYaw, O.wrote, O.wrotePhase, O.wroteDist = yaw, pos, phase, dist;
     if phase == 'begin' then
         -- camnative: the game answers a wall at once, never by easing back along its trail (modules/camera/trail)
-        if M.native and S.collide then pcall(trail.clear, addr); end
+        if M.native and collide then pcall(trail.clear, addr); end
         local lx, ly = playerXY();
         O.lastPose = { yaw = O.yaw, pitch = O.pitch, dist = O.dist, x = lx, y = ly };   -- (the game's ease is learnt against it)
     end
@@ -1940,6 +1963,7 @@ end
 
 ---(at: where on the screen the press was, when the look begins later: put back there at the end)
 local function begin(which, at)
+    L.mouseX, L.mouseY = 0, 0;
     L.looking = which;
     local x, y = cursorPos();
     L.click = at or { x, y };
@@ -1965,9 +1989,26 @@ local function begin(which, at)
         L.click[1], L.click[2], cx, cy, reach, M.sys.move[W.method] and M.sys.move[W.method].name or 'nothing');
 end
 
+-- Save a fraction for the next frame only. Keep the remainder in pixels
+-- and drain it on reversal or release so short drags keep their full travel.
+function M.mouseStep(dx, dy, dt)
+    local px, py = L.mouseX or 0, L.mouseY or 0;
+    local share = S.mouse_smooth and dt > 0 and math.min(0.42, 0.007 / dt) or 0;
+    if dx * px + dy * py < 0 then share = 0; end
+    L.mouseX, L.mouseY = dx * share, dy * share;
+    local rad = S.sensitivity * math.pi / 180;
+    O.yaw = wrapAngle(O.yaw - (dx + px - L.mouseX) * rad * (S.invert_x and -1 or 1));
+    O.pitch = clampPitch(O.pitch + (dy + py - L.mouseY) * rad * (S.invert_y and -1 or 1));
+end
+
 local function stop(why)
     if not L.looking then return; end
     debug.log('look off (%s)', why);
+    if O.active and (L.mouseX ~= 0 or L.mouseY ~= 0)
+        and (why == 'l button up' or why == 'r button up' or why == 'no button held') then
+        M.mouseStep(0, 0, 0);
+    end
+    L.mouseX, L.mouseY = 0, 0;
     local was = L.looking;
     L.looking = nil;
     -- back where the press began, before it shows (it never seems to have moved)
@@ -2126,6 +2167,7 @@ function M.mouse(e)
         local steps = delta / 120;
         if math.abs(steps) < 0.01 then steps = delta > 0 and 1 or -1; end
         O.dist = math.max(S.zoom_min, math.min(S.zoom_max, O.dist * (1 - 0.12 * steps)));
+        S.selected_zoom = O.dist;
         e.blocked = true;
     end
 end
@@ -2507,9 +2549,7 @@ function M.update()
                     L.free and ' (free look)' or '');
             end
 
-            local rad = S.sensitivity * math.pi / 180;   -- degrees per pixel
-            O.yaw = wrapAngle(O.yaw - dx * rad * (S.invert_x and -1 or 1));
-            O.pitch = clampPitch(O.pitch + dy * rad * (S.invert_y and -1 or 1));
+            M.mouseStep(dx, dy, dt);
 
             -- The right button steers: the character goes where the camera looks.
             if M.steering() then

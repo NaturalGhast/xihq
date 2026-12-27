@@ -46,7 +46,9 @@ A camera that handles like XIV's or WoW's, and a jump on Space.
 | Ease back behind the character when you move | Off: the camera stays, and you run where it looks. |
 | Both buttons run forward | |
 | The wheel zooms | |
-| Camera collision | Walls and the ground stop the camera. |
+| Camera collision | Walls and the ground stop the camera by default. |
+| Hold zoom distance | Off by default. Keep your chosen zoom when moving or turning. Walls can obscure your character. With collision on, the ground limits downward tilt instead of pulling the camera in. Lock-on keeps its usual framing. |
+| Mouse smoothing | Off by default. Spread each mouse movement across two frames to soften uneven turns. Adds a small delay. The wheel, keys and controller are unaffected. |
 | Keep XIHQ's camera in battle | Off: the game's lock-on camera while engaged. |
 | Keep XIHQ's camera in NPC dialogues | Off: the game's event camera for every conversation. |
 | Sensitivity | Degrees per pixel of mouse movement. |
